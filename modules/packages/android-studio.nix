@@ -10,6 +10,7 @@
   ...
 }: {
   imports = [
+    ../android-sdk-nix-ld.nix
     ../android-state.nix
     ../gradle-state.nix
     ../jetbrains-state.nix
