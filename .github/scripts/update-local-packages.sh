@@ -84,9 +84,10 @@ download_hash() {
 }
 
 # The path of a DVDFab installer URL without the mirror host, e.g.
-# download/70_2003_cc69dde7/MusicFab_x64_2003.exe
+# download/70_2003_cc69dde7/MusicFab_x64_2003.exe. Mirrors are named d217,
+# dr, ..., so accept any subdomain of dvdfab.cn.
 dvdfab_path() {
-	[[ $1 =~ ^https://d[0-9]+\.dvdfab\.cn/(download/[^/]+/[^/]+\.exe)$ ]] ||
+	[[ $1 =~ ^https://[a-z0-9-]+\.dvdfab\.cn/(download/[^/]+/[^/]+\.exe)$ ]] ||
 		fail "unexpected DVDFab installer URL: $1"
 	printf '%s\n' "${BASH_REMATCH[1]}"
 }
@@ -241,19 +242,24 @@ nuke_version=$(
 nuke_url="https://www.nuget.org/api/v2/package/nuke.globaltool/${nuke_version}"
 
 # The download page links the Linux zip with the version digits concatenated
-# (7.7.1 -> CheatEngineLinux771.zip), so read the dotted version from the link
-# text and cross-check it against the file name.
+# (7.7.1 -> CheatEngineLinux771.zip). The file name is authoritative, but the
+# digits alone are ambiguous, so take major.minor from the link text and the
+# rest from the file name. The link text is not always bumped with the file
+# (it still said 7.7.1 when the zip was CheatEngineLinux773.zip, a 7.7.3
+# build), so only major.minor has to agree.
 cheatengine_html=$(curl -fsSL 'https://www.cheatengine.org/downloads.php')
 readonly CHEATENGINE_LINK_PATTERN='https://cheatengine\.org/download/CheatEngineLinux([0-9]+)\.zip'
-readonly CHEATENGINE_TEXT_PATTERN='Download Cheat Engine ([0-9]+(\.[0-9]+)+) For Linux'
+readonly CHEATENGINE_TEXT_PATTERN='Download Cheat Engine ([0-9]+)\.([0-9]+)(\.[0-9]+)* For Linux'
 [[ $cheatengine_html =~ $CHEATENGINE_LINK_PATTERN ]] ||
 	fail 'Cheat Engine Linux download link was not found'
 cheatengine_url_version=${BASH_REMATCH[1]}
 [[ $cheatengine_html =~ $CHEATENGINE_TEXT_PATTERN ]] ||
 	fail 'Cheat Engine Linux version was not found'
-cheatengine_version=${BASH_REMATCH[1]}
-[[ ${cheatengine_version//./} == "$cheatengine_url_version" ]] ||
-	fail "Cheat Engine version ${cheatengine_version} does not match download CheatEngineLinux${cheatengine_url_version}.zip"
+cheatengine_major_minor="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+cheatengine_patch=${cheatengine_url_version#"$cheatengine_major_minor"}
+[[ $cheatengine_patch != "$cheatengine_url_version" ]] ||
+	fail "Cheat Engine version ${BASH_REMATCH[1]}.${BASH_REMATCH[2]} does not match download CheatEngineLinux${cheatengine_url_version}.zip"
+cheatengine_version="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}${cheatengine_patch:+.$cheatengine_patch}"
 cheatengine_url="https://cheatengine.org/download/CheatEngineLinux${cheatengine_url_version}.zip"
 
 # The apt index lists every published version, not in version order.
