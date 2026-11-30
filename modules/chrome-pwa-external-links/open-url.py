@@ -1,4 +1,5 @@
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -33,8 +34,12 @@ def main():
     try:
         url = read_url(sys.stdin.buffer)
         if url is not None:
+            # The desktop browser needs its own libraries, not Chrome's.
+            env = os.environ.copy()
+            env.pop("LD_LIBRARY_PATH", None)
             result = subprocess.run(
                 ["@gio@", "open", url],
+                env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,

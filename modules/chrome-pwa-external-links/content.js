@@ -4,7 +4,7 @@ const appWindow = window.matchMedia(
 
 window.addEventListener("click", async (event) => {
   if (!appWindow.matches || !event.isTrusted || event.defaultPrevented ||
-      event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      event.button !== 0 || event.altKey || event.shiftKey) {
     return;
   }
 
@@ -29,5 +29,5 @@ window.addEventListener("click", async (event) => {
   } catch {
     // Fall back to the link's usual action if the native host is unavailable.
   }
-  link.click();
+  link.dispatchEvent(new MouseEvent("click", event));
 }, {capture: true});
