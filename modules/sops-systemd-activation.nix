@@ -19,6 +19,28 @@
 # needs the regular secrets is a systemd unit ordered after
 # sops-install-secrets.service (see wireguard-home.nix), not an activation
 # script with deps = ["setupSecrets"].
+#
+# Every unit in restartUnits/reloadUnits must exist: at boot every secret
+# counts as new, and a try-restart of an unknown unit makes
+# sops-install-secrets fail before it links /run/secrets, leaving the host
+# without any regular secrets. The assertion catches that at evaluation.
 {
+  config,
+  lib,
+  ...
+}: let
+  referencedUnits = kind:
+    lib.concatMap (s: s.restartUnits ++ s.reloadUnits) (lib.attrValues config.sops.${kind});
+  missingUnits =
+    lib.unique (lib.filter (unit: !(config.systemd.units ? ${unit}))
+      (referencedUnits "secrets" ++ referencedUnits "templates"));
+in {
   sops.useSystemdActivation = true;
+
+  assertions = [
+    {
+      assertion = missingUnits == [];
+      message = "sops restartUnits/reloadUnits name units that do not exist: ${lib.concatStringsSep ", " missingUnits}";
+    }
+  ];
 }

@@ -7,7 +7,7 @@
 # router, registered there with the public key of its private key: the
 # host provides the secret wireguard/private-key in its sops.defaultSopsFile
 # and its tunnel addresses in `homeWireguardAddress`. The private key is
-# injected into the .nmconnection file at activation time. The tunnel routes
+# injected into the .nmconnection file by sops-install-secrets. The tunnel routes
 # all traffic through the home network and is not set to autoconnect (must
 # be activated manually).
 #
