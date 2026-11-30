@@ -49,7 +49,7 @@ locals {
       tunnel                   = "schokoladenelch"
       service                  = "http://localhost:50200"
       session_duration         = "12h"
-      policies                 = ["google_email", "symfonium"]
+      policies                 = ["google_email", "symfonium", "music_manager_app"]
       disable_chunked_encoding = null
       bypass_paths             = []
     }
@@ -154,6 +154,7 @@ locals {
     google_email_long_session = cloudflare_zero_trust_access_policy.google_email_long_session.id
     symfonium                 = cloudflare_zero_trust_access_policy.symfonium.id
     music_manager             = cloudflare_zero_trust_access_policy.music_manager.id
+    music_manager_app         = cloudflare_zero_trust_access_policy.music_manager_app.id
     notes_devices             = cloudflare_zero_trust_access_policy.notes_devices.id
   }
 }
@@ -224,6 +225,17 @@ resource "cloudflare_zero_trust_access_policy" "music_manager" {
 
   include = [{
     service_token = { token_id = cloudflare_zero_trust_access_service_token.music_manager.id }
+  }]
+}
+
+# The Music Manager Android app sends its service token (access.tf)
+resource "cloudflare_zero_trust_access_policy" "music_manager_app" {
+  account_id = local.account_id
+  name       = "Music Manager Android Service Token"
+  decision   = "non_identity"
+
+  include = [{
+    service_token = { token_id = cloudflare_zero_trust_access_service_token.music_manager_app.id }
   }]
 }
 

@@ -69,6 +69,28 @@ output "music_manager_access_client_secret" {
   sensitive = true
 }
 
+# The service token the Music Manager Android app sends instead of a login
+# (policy "music_manager_app" on music-manager.welles.app). Enter both values
+# in the app's setup, together with MusicManager__AppApiKey of the
+# music_manager secret:
+#
+#   ./tofu.sh output -raw music_manager_app_access_client_id
+#   ./tofu.sh output -raw music_manager_app_access_client_secret
+resource "cloudflare_zero_trust_access_service_token" "music_manager_app" {
+  account_id = local.account_id
+  name       = "Music Manager Android"
+  duration   = "forever"
+}
+
+output "music_manager_app_access_client_id" {
+  value = cloudflare_zero_trust_access_service_token.music_manager_app.client_id
+}
+
+output "music_manager_app_access_client_secret" {
+  value     = cloudflare_zero_trust_access_service_token.music_manager_app.client_secret
+  sensitive = true
+}
+
 # One service token per device running the Notes apps (policy
 # "notes_devices" on notes.welles.app). Revoke a device by removing it here.
 # Enter its values in the app (Settings → Sync):
