@@ -20,11 +20,11 @@
   # The download URL encodes the version without dots (7.7.1 -> 771). Bump
   # version + hash together when updating: check
   # https://www.cheatengine.org/downloads.php for the latest Linux release.
-  version = "7.7.1";
+  version = "7.7.3";
 
   src = pkgs.fetchurl {
     url = "https://cheatengine.org/download/CheatEngineLinux${lib.replaceStrings ["."] [""] version}.zip";
-    hash = "sha256-D7DZBDroVqzeA7W4caLzYn689nSurNBF+G1W2RoH8Xc=";
+    hash = "sha256-Vcri6FMgDB9j5G8LSpaBc/ji8QUtWMqx/P/i/AgKM+4=";
   };
 
   icon = pkgs.fetchurl {

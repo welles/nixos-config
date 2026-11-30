@@ -9,13 +9,13 @@
 }:
 buildPythonPackage (finalAttrs: {
   pname = "keeper-secrets-manager-core";
-  version = "17.3.0";
+  version = "18.0.0";
   pyproject = true;
 
   src = fetchPypi {
     pname = "keeper_secrets_manager_core";
     inherit (finalAttrs) version;
-    hash = "sha256-29PCshYKkq7UbC9TVcvXk0kvQ7omA3nXiVfnrXWpas8=";
+    hash = "sha256-v/i9iR+fPLZUUm70ukjXQRJ/c9eG9b2m3uYg0srslVA=";
   };
 
   build-system = [setuptools];
