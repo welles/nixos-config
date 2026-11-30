@@ -54,20 +54,6 @@ When removing a workaround, delete its entry here in the same commit.
   a PWA's `document.title` to `Posteingang (3)` and check that `xprop
   _NET_WM_NAME` on its window includes `(3)`.
 
-## codex: missing system libraries
-
-- **Where:** `modules/packages/codex.nix`
-- **Added:** 2026-11-09
-- **Problem:** codex 0.167.0 in nixpkgs fails to build in `zstd-sys`, because
-  the package does not provide `zstd` (and `aws-lc`, `oniguruma`, `sqlite`) as
-  build inputs.
-- **Workaround:** `overrideAttrs` adds the four libraries to `buildInputs`.
-- **Remove when:** NixOS/nixpkgs@16b463698a ("codex: fix build with sys libs")
-  has reached `nixos-unstable`. Check with
-  `nix eval --json github:nixos/nixpkgs/nixos-unstable#codex.buildInputs --apply 'map (p: p.pname or p.name)'`
-  (the list must contain `zstd`), or by building `pkgs.codex` without the
-  override.
-
 ## video2x: GCC 16 defaults to C++20
 
 - **Where:** `modules/packages/video2x.nix`
