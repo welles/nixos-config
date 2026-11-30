@@ -54,6 +54,18 @@ When removing a workaround, delete its entry here in the same commit.
   a PWA's `document.title` to `Posteingang (3)` and check that `xprop
   _NET_WM_NAME` on its window includes `(3)`.
 
+## Keeper Secrets Manager Core: requires urllib3 2.8
+
+- **Where:** `modules/packages/keeper-commander/keeper-secrets-manager-core.nix`
+- **Added:** 2026-11-30
+- **Problem:** keeper-secrets-manager-core 18.0.0 requires `urllib3>=2.8.0`,
+  but nixpkgs still has urllib3 2.7.0, so `pythonRuntimeDepsCheck` fails the
+  build (and with it Keeper Commander on `nixos-wsl-nixos`).
+- **Workaround:** `pythonRelaxDeps = ["urllib3"]` accepts the older urllib3.
+- **Remove when:** nixpkgs has urllib3 2.8.0 or newer. Check with
+  `nix eval --raw .#nixosConfigurations.nixos-wsl-nixos.pkgs.python3Packages.urllib3.version`
+  after a flake update.
+
 ## video2x: GCC 16 defaults to C++20
 
 - **Where:** `modules/packages/video2x.nix`

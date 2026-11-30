@@ -20,6 +20,10 @@ buildPythonPackage (finalAttrs: {
 
   build-system = [setuptools];
 
+  # Workaround (CURRENT_WORKAROUNDS.md): 18.0.0 requires urllib3>=2.8.0, which
+  # nixpkgs does not have yet. Drop once python3Packages.urllib3 is >= 2.8.0.
+  pythonRelaxDeps = ["urllib3"];
+
   dependencies = [
     cryptography
     requests
