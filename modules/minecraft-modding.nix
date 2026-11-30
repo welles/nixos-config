@@ -6,13 +6,9 @@
 # Gradle toolchains cannot discover JDKs in the Nix store on their own, so
 # register the installed JDKs explicitly (Minecraft 1.21.x needs Java 21,
 # 26.x needs Java 25).
-{
-  lib,
-  pkgs,
-  user,
-  persistRoot,
-  ...
-}: {
+{pkgs, ...}: {
+  imports = [./gradle-state.nix];
+
   programs.nix-ld = {
     enable = true;
     libraries = with pkgs; [
@@ -43,8 +39,4 @@
       '';
     }
   ];
-
-  environment.persistence = lib.mkIf (persistRoot != null) {
-    ${persistRoot}.users.${user}.directories = [".gradle"];
-  };
 }

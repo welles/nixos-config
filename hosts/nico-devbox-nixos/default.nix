@@ -2,6 +2,7 @@
 {hostname, ...}: {
   imports = [
     # Bundles
+    ../../bundles/android-dev.nix
     ../../bundles/base.nix
     ../../bundles/containers.nix
     ../../bundles/dev-tools.nix
