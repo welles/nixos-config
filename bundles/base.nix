@@ -16,6 +16,7 @@
     ../modules/packages/starship.nix
     ../modules/packages/tmux.nix
     ../modules/shell.nix
+    ../modules/sops-systemd-activation.nix
     ../modules/sudo.nix
     ../modules/user-account.nix
   ];

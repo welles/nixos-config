@@ -23,7 +23,6 @@
     # Users & secrets
     ../../modules/root-password.nix
     ../../modules/sops-age-key.nix
-    ../../modules/sops-systemd-activation.nix
     ../../modules/user-password-hashed.nix
 
     # Shell & user environment

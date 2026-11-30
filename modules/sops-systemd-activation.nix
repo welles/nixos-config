@@ -10,9 +10,10 @@
 # them from the setupSecretsForUsers activation script unless systemd-sysusers
 # or userborn manage the users.
 #
-# Activation scripts can no longer depend on "setupSecrets" (it no longer
-# exists), so a host with such a script (e.g. wireguard-home.nix) needs it
-# moved to a systemd unit ordered after sops-install-secrets.service first.
+# There is no setupSecrets activation script in this mode: anything that
+# needs the regular secrets is a systemd unit ordered after
+# sops-install-secrets.service (see wireguard-home.nix), not an activation
+# script with deps = ["setupSecrets"].
 {
   sops.useSystemdActivation = true;
 }

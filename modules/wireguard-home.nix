@@ -12,9 +12,9 @@
 # be activated manually).
 #
 # On impermanent hosts /etc/NetworkManager/system-connections is a bind
-# mount of the persisted directory (networkmanager.nix), set up by systemd
-# only after activation. So the file goes straight into the persisted
-# directory under `persistRoot`, or it would end up hidden under the mount.
+# mount of the persisted directory (networkmanager.nix). The file goes
+# straight into the persisted directory under `persistRoot`, so it does not
+# depend on that bind mount being in place when sops-install-secrets runs.
 {
   config,
   lib,
@@ -65,12 +65,22 @@
       address1=${homeWireguardAddress.ipv6}/64
       method=manual
     '';
+    restartUnits = ["wireguard-home-nm-reload.service"];
   };
 
-  system.activationScripts.reload-nm-connections = {
-    text = ''
-      ${pkgs.networkmanager}/bin/nmcli connection reload || true
-    '';
-    deps = ["setupSecrets"];
+  # NetworkManager only reads connection files on start or on request, so
+  # it is asked to reload them once the template is in place: at boot after
+  # sops-install-secrets, and again (via restartUnits) whenever
+  # sops-install-secrets rewrites the file with a new key.
+  systemd.services.wireguard-home-nm-reload = {
+    description = "Reload NetworkManager connections for WireGuard Welles";
+    wantedBy = ["multi-user.target"];
+    after = ["sops-install-secrets.service" "NetworkManager.service"];
+    wants = ["sops-install-secrets.service"];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "-${pkgs.networkmanager}/bin/nmcli connection reload";
+    };
   };
 }
