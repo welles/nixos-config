@@ -9,8 +9,7 @@ services:
       USER_ID: "1000"
       GROUP_ID: "100"
       KEEP_APP_RUNNING: "1"
-      # Cloudflare Access (Google, or the Music Manager's service token) is
-      # the only login: no API key for MusicFab.Manager's web UI and API, no
+      # Cloudflare Access (Google) is the only login: no API key for MusicFab.Manager's web UI and API, no
       # password for noVNC.
       FAB_API_KEY: ""
       VNC_PASSWORD: ""
