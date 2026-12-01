@@ -25,6 +25,12 @@
 # Changes to xorgxrdp, the X server modules of the sessions, go into
 # `xorgxrdpOverrides`; sesman.ini then starts the sessions with the result,
 # `xorgxrdp`.
+#
+# On every RDP connection xorgxrdp sets the session's keyboard layout to the
+# one the client reports. Clients that report none (keylayout 0) get US, which
+# then also applies to KasmVNC (kasmvnc-xrdp-mirror.nix), as it types into the
+# same session. So xrdp ignores the client's layout and always uses
+# services.xserver.xkb.layout (keyboard.nix).
 {
   config,
   lib,
@@ -33,7 +39,15 @@
   persistRoot,
   xrdpSession,
   ...
-}: {
+}: let
+  # RDP keyboard layout ids (KLIDs) of the X11 layouts in xrdp_keyboard.ini
+  # that hosts use
+  rdpKeylayouts = {
+    de = "0x00000407";
+    us = "0x00000409";
+  };
+  xkbLayout = config.services.xserver.xkb.layout;
+in {
   options = {
     xrdpConfDirCommands = lib.mkOption {
       type = lib.types.lines;
@@ -64,12 +78,26 @@
   };
 
   config = {
-    # Before the other modules' commands, which then see the result in
-    # sesman.ini
-    xrdpConfDirCommands = lib.mkIf (config.xorgxrdpOverrides != []) (lib.mkBefore ''
-      substituteInPlace $out/sesman.ini \
-        --replace-fail ${config.services.xrdp.package.xorgxrdp} ${config.xorgxrdp}
-    '');
+    assertions = [
+      {
+        assertion = rdpKeylayouts ? ${xkbLayout};
+        message = "xrdp.nix: add the RDP keylayout id of the X11 layout \"${xkbLayout}\" to rdpKeylayouts";
+      }
+    ];
+
+    xrdpConfDirCommands = lib.mkMerge [
+      # Before the other modules' commands, which then see the result in
+      # sesman.ini
+      (lib.mkIf (config.xorgxrdpOverrides != []) (lib.mkBefore ''
+        substituteInPlace $out/sesman.ini \
+          --replace-fail ${config.services.xrdp.package.xorgxrdp} ${config.xorgxrdp}
+      ''))
+      ''
+        substituteInPlace $out/xrdp.ini \
+          --replace-fail '#xrdp.override_keylayout=0x00000409' \
+            'xrdp.override_keylayout=${rdpKeylayouts.${xkbLayout} or "0x00000409"}'
+      ''
+    ];
 
     services.xrdp = {
       enable = true;
