@@ -34,12 +34,12 @@
 }:
 buildPythonApplication (finalAttrs: {
   pname = "keepercommander";
-  version = "18.1.11";
+  version = "18.1.12";
   pyproject = true;
 
   src = fetchPypi {
     inherit (finalAttrs) pname version;
-    hash = "sha256-8tpgyitmhTkJDE1AKQ9vIBbvddJHApYgx7K46d6DEX4=";
+    hash = "sha256-25NjXKIf+bZenRgtQOuYJV9X879KJXCIUFh1IjpZk6k=";
   };
 
   build-system = [
