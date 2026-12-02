@@ -1,0 +1,106 @@
+name: Update Notes
+
+# Sets the image tag of the notes stack to a new commit, so the
+# server runs it with its next deploy. Started by the app repository
+# (welles/notes-app) after a green CI run on its main branch, once
+# the image ghcr.io/welles/notes:sha-<commit> is pushed, with
+# that commit as `rev`. The stack is not a flake input, so flake.lock is not
+# touched and no host build is needed: only the tag in the compose file
+# changes.
+
+concurrency:
+  group: notes-app-image
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: "Full commit SHA of welles/notes-app whose image was pushed"
+        required: true
+
+env:
+  COMPOSE_FILE: modules/stacks/notes/docker-compose.yaml
+  APP_REPO: welles/notes-app
+  # The image is named notes, not after the repository
+  IMAGE_REPO: welles/notes
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Only move forward: runs can finish out of order, and an older commit
+      # must not replace a newer image that is already set.
+      - name: Check the new commit
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REV: ${{ inputs.rev }}
+        run: |
+          if [[ ! "$REV" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::rev must be a full 40-character commit SHA, got '$REV'"
+            exit 1
+          fi
+          current=$(grep -oP 'image: ghcr\.io/welles/notes:sha-\K[0-9a-f]+' "$COMPOSE_FILE")
+          if [[ -z "$current" ]]; then
+            echo "::error file=$COMPOSE_FILE::no image ghcr.io/welles/notes:sha-… found"
+            exit 1
+          fi
+          new=${REV:0:7}
+          echo "tag=sha-$new" >> "$GITHUB_OUTPUT"
+          if [[ "$REV" == "$current"* ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "notes is already at sha-$current. Stopping early."
+            exit 0
+          fi
+          status=$(gh api "repos/$APP_REPO/compare/$current...$REV" --jq .status)
+          if [[ "$status" == "ahead" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "notes: sha-$current -> sha-$new"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "sha-$new is not newer than sha-$current (compare: $status). Stopping early."
+          fi
+
+      # The app's CI starts this workflow only after pushing the image; check
+      # anyway, as a tag without an image would stop the stack at its next
+      # deploy. The package is public, so an anonymous pull token suffices.
+      - name: Check the image exists
+        if: steps.check.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:$IMAGE_REPO:pull" | jq -r .token)
+          code=$(curl -s -o /dev/null -w '%{http_code}' -I \
+            -H "Authorization: Bearer $token" \
+            -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
+            "https://ghcr.io/v2/$IMAGE_REPO/manifests/$TAG")
+          if [[ "$code" != "200" ]]; then
+            echo "::error::ghcr.io/$IMAGE_REPO:$TAG not found (HTTP $code)"
+            exit 1
+          fi
+
+      - name: Set the image tag
+        if: steps.check.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          sed -i -E "s|(image: ghcr\.io/welles/notes:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
+          git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::tag was not replaced"; exit 1; }
+          git diff
+
+      - name: Commit and push changes
+        if: steps.check.outputs.changed == 'true'
+        uses: planetscale/ghcommit-action@v0.2.22
+        with:
+          commit_message: "chore(notes): update image to ${{ steps.check.outputs.tag }}"
+          repo: ${{ github.repository }}
+          branch: ${{ github.ref_name }}
+          file_pattern: ${{ env.COMPOSE_FILE }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
