@@ -15,6 +15,13 @@ name: claude_remote_manager
 services:
   claude_remote_manager:
     container_name: claude_remote_manager
+    devices:
+      # Hardware acceleration for VMs of the sessions, e.g. the Android
+      # emulator. The sessions start through `setpriv --init-groups` with
+      # the container's /etc/group, so a group_add would not reach them;
+      # they use the device because systemd's udev rule makes /dev/kvm
+      # 0666 on the host, and Docker takes the mode over.
+      - /dev/kvm
     environment:
       TZ: Europe/Berlin
       AUTH_MODE: cloudflare-access
