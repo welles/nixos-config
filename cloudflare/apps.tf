@@ -96,7 +96,18 @@ locals {
       session_duration         = "24h"
       policies                 = ["google_email"]
       disable_chunked_encoding = null
-      bypass_paths             = []
+      # Web app manifest and icons: phones fetch them without the Access
+      # cookie when installing the page as an app (server.py's PUBLIC)
+      bypass_paths = [
+        "/manifest.webmanifest",
+        "/icon.svg",
+        "/icon-rounded.svg",
+        "/icon-192.png",
+        "/icon-512.png",
+        "/icon-maskable-512.png",
+        "/apple-touch-icon.png",
+        "/favicon.ico",
+      ]
     }
   }
 
