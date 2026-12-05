@@ -29,8 +29,8 @@
       # C:\StreamFab: the layout of the former Bottles install
       appDirs = ["Program Files/StreamFab/StreamFab" "Program Files/DVDFab/StreamFab" "StreamFab"];
       installer = {
-        url = "https://dr.dvdfab.cn/download/49_7060_385aad34/streamfab_x64_7060.exe";
-        hash = "sha256-2FqdgafmRIizQoJd5e61ngL0YKpkEKeKXf7RmiV/oWM=";
+        url = "https://dr.dvdfab.cn/download/49_7061_452d2704/streamfab_x64_7061.exe";
+        hash = "sha256-6m14IdfePVuiKGA7ysrQ1jEVTEfwnbfWOWqdUfJYyOA=";
       };
     })
     launcher
