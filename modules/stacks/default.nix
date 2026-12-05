@@ -17,7 +17,9 @@
 #   2. Creates a systemd service that runs `docker compose up`
 #   3. Provisions sops secrets (accessible to the docker group)
 #   4. Configures Caddy virtual hosts and Cloudflare DDNS for proxied domains
-#   5. (If backup enabled) Creates a daily 3am restic backup timer that stops
+#   5. Lists the stack and its compose services in
+#      /etc/docker-compose/stacks.json (the control center's stack status)
+#   6. (If backup enabled) Creates a daily 3am restic backup timer that stops
 #      the stack, backs up to B2 bucket schokoladenelch-<name>, and restarts.
 #      Requires a sops secret "restic-<name>" with restic env vars.
 #
@@ -291,6 +293,29 @@
 
   activeStacks = lib.filterAttrs (_name: cfg: cfg.enabled) stacks;
 
+  # The stacks this host should run and the services of each compose file,
+  # for tools that report what is missing rather than only what Docker
+  # shows (modules/nixos-control): /etc/docker-compose/stacks.json
+  stacksManifest =
+    pkgs.runCommand "docker-compose-stacks.json" {
+      nativeBuildInputs = [pkgs.yq-go pkgs.jq];
+    } ''
+      {
+        ${lib.concatMapStrings (name: ''
+        yq -o=json -I=0 '{
+          "name": "${name}",
+          "unit": "docker-compose-${name}.service",
+          "project": (.name // "${name}"),
+          "services": [.services | to_entries | .[] | {
+            "service": .key,
+            "container": (.value.container_name // null),
+            "oneshot": ((.value.restart // "no") == "no")
+          }]
+        }' ${./${name}/docker-compose.yaml}
+      '') (lib.attrNames activeStacks)}
+      } | jq -s . > $out
+    '';
+
   createStackConfig = name: cfg:
     lib.mkMerge [
       {
@@ -458,6 +483,7 @@ in
   lib.mkMerge (
     lib.mapAttrsToList createStackConfig activeStacks
     ++ [
+      {environment.etc."docker-compose/stacks.json".source = stacksManifest;}
       (lib.mkIf (ddnsDomains != []) {
         services.cloudflare-dyndns = {
           enable = true;

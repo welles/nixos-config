@@ -21,6 +21,10 @@ os.environ["PATH"] = "/run/current-system/sw/bin:/run/wrappers/bin:" + os.enviro
 ACTIONS = ("diff", "switch", "boot")
 POWER = ("reboot", "poweroff")
 LOG_LIMIT = 2000
+# Stacks of modules/stacks: expected compose projects and their services
+STACKS = "/etc/docker-compose/stacks.json"
+# A stack whose unit runs for less than this still starts (pulls images)
+STACK_START_GRACE = 15 * 60
 
 
 def run(cmd, timeout=10):
@@ -169,15 +173,95 @@ def zfs_pools():
 def docker_containers():
     if not os.path.exists("/var/run/docker.sock"):
         return None
-    fmt = '{{.Label "com.docker.compose.project"}}\t{{.Names}}\t{{.State}}\t{{.Status}}'
+    fmt = '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.service"}}\t{{.Names}}\t{{.State}}\t{{.Status}}'
     out = run(["docker", "ps", "-a", "--format", fmt])
     if out is None:
         return None
     containers = []
     for line in out.splitlines():
-        project, name, state, status = line.split("\t")
-        containers.append({"project": project or None, "name": name, "state": state, "status": status})
+        project, service, name, state, status = line.split("\t")
+        containers.append({"project": project or None, "service": service or None, "name": name, "state": state, "status": status})
     return sorted(containers, key=lambda c: (c["project"] or "", c["name"]))
+
+
+def unit_props(units, props):
+    """systemctl show for several units at once: {unit: {prop: value}}"""
+    out = run(["systemctl", "show", "--timestamp=unix", "-p", ",".join(["Id", *props]), *units]) or ""
+    result = {}
+    for block in out.split("\n\n"):
+        fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        if "Id" in fields:
+            result[fields["Id"]] = fields
+    return result
+
+
+def service_state(container, oneshot):
+    if container is None:
+        return "missing"
+    state, status = container["state"], container["status"]
+    if state == "running":
+        if "(unhealthy)" in status:
+            return "unhealthy"
+        if "(health: starting)" in status:
+            return "starting"
+        return "running"
+    if state == "restarting":
+        return "restarting"
+    if state == "created":
+        return "starting"
+    if oneshot and state == "exited" and status.startswith("Exited (0)"):
+        return "done"
+    return "stopped"
+
+
+def stacks(containers):
+    """The stacks the configuration expects (modules/stacks), also those
+    Docker does not show right now, with the state of their unit and services."""
+    manifest = read(STACKS)
+    if manifest is None:
+        return None
+    expected = json.loads(manifest)
+    units = unit_props([s["unit"] for s in expected], ["ActiveState", "SubState", "StateChangeTimestamp"])
+    by_label = {(c["project"], c["service"]): c for c in containers or []}
+    by_name = {c["name"]: c for c in containers or []}
+    result = []
+    for stack in expected:
+        props = units.get(stack["unit"], {})
+        active, sub = props.get("ActiveState", "unknown"), props.get("SubState", "")
+        since = timestamp(props.get("StateChangeTimestamp"))
+        services = []
+        for svc in stack["services"]:
+            container = by_label.get((stack["project"], svc["service"])) or by_name.get(svc["container"])
+            services.append({
+                "service": svc["service"],
+                "container": container["name"] if container else svc["container"] or svc["service"],
+                "state": service_state(container, svc["oneshot"]),
+                "status": container["status"] if container else None,
+            })
+        states = {s["state"] for s in services}
+        recent = since is not None and time.time() - since < STACK_START_GRACE
+        if active == "deactivating":
+            state = "stopping"
+        elif active == "activating" or sub == "auto-restart":
+            state = "starting"
+        elif active == "failed":
+            state = "failed"
+        elif active != "active":
+            state = "offline"
+        elif "unhealthy" in states:
+            state = "unhealthy"
+        elif states <= {"running", "done"}:
+            state = "running"
+        elif states & {"missing", "starting", "restarting", "stopped"} and recent:
+            # docker compose up pulls the images first: no containers yet
+            state = "starting"
+        elif "restarting" in states:
+            state = "restarting"
+        else:
+            state = "degraded"
+        result.append({"name": stack["name"], "project": stack["project"], "unit": stack["unit"],
+                       "state": state, "since": since, "services": services})
+    return result
 
 
 def ups():
@@ -197,6 +281,7 @@ def ups():
 
 
 def status():
+    containers = docker_containers()
     return {
         "hostname": socket.gethostname(),
         "time": int(time.time()),
@@ -206,7 +291,8 @@ def status():
         "nixos": nixos(),
         "failedUnits": failed_units(),
         "zfs": zfs_pools(),
-        "docker": docker_containers(),
+        "docker": containers,
+        "stacks": stacks(containers),
         "ups": ups(),
         "actions": {a: unit_state(a) for a in ACTIONS},
     }

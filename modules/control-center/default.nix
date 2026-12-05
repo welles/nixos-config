@@ -2,16 +2,17 @@
 #
 # A web page to keep this server and its libvirt VMs (`libvirtVms`) up to
 # date and to restart them: status (NixOS generation and commit, pending
-# reboot, failed units, ZFS, UPS, Docker), nixos-diff, nh switch and nh boot
+# reboot, failed units, ZFS, UPS, Docker stacks), nixos-diff, nh switch and nh boot
 # with their live log, reboot and power off of the server, start, resume,
 # shut down, reboot and force off of the VMs.
 #
-#   - control-center.service (server.py, index.html): unprivileged web server
+#   - control-center.service (server.py, web/): unprivileged web server
 #     on 127.0.0.1:${port}, published by the Cloudflare Tunnel behind
 #     Cloudflare Access (cloudflare/apps.tf). It checks Access's JWT itself
 #     against `controlCenterAccess` (teamDomain; audience: the application's
 #     AUD tag, `./tofu.sh output access_audiences`). While the audience is
-#     null, the web server refuses every request.
+#     null, the web server refuses every request. Only the web app manifest
+#     and the icons are public, so phones can install the page as an app.
 #   - control-center-helper.service (helper.py): runs as root behind the
 #     socket /run/control-center-helper.sock, which only the web server may
 #     use, and accepts only the fixed commands above: `nixos-control`
@@ -33,6 +34,19 @@
   helper = pkgs.writers.writePython3Bin "control-center-helper" {
     flakeIgnore = ["E501"];
   } (builtins.readFile ./helper.py);
+
+  # The page, its web app manifest and the icons (PNGs rendered from the SVGs)
+  site =
+    pkgs.runCommand "control-center-site" {
+      nativeBuildInputs = [pkgs.resvg];
+    } ''
+      mkdir $out
+      cp ${./web}/* $out/
+      resvg -w 192 -h 192 ${./web/icon-rounded.svg} $out/icon-192.png
+      resvg -w 512 -h 512 ${./web/icon-rounded.svg} $out/icon-512.png
+      resvg -w 512 -h 512 ${./web/icon.svg} $out/icon-maskable-512.png
+      resvg -w 180 -h 180 ${./web/icon.svg} $out/apple-touch-icon.png
+    '';
 
   server = pkgs.writers.writePython3Bin "control-center" {
     libraries = [pkgs.python3Packages.pyjwt pkgs.python3Packages.cryptography];
@@ -85,7 +99,7 @@ in {
         CONTROL_CENTER_PORT = toString port;
         SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
         CONTROL_CENTER_HELPER_SOCKET = socket;
-        CONTROL_CENTER_INDEX = "${./index.html}";
+        CONTROL_CENTER_ROOT = site;
         CONTROL_CENTER_VMS = vms;
         CONTROL_CENTER_ACCESS_TEAM_DOMAIN = controlCenterAccess.teamDomain;
         CONTROL_CENTER_ACCESS_AUDIENCE =

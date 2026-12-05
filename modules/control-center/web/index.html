@@ -2,9 +2,19 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Steuerzentrale">
 <title>Steuerzentrale</title>
+<!-- With credentials: the manifest must pass Cloudflare Access like the page -->
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/icon-rounded.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
   :root {
     --bg: #0b0e13; --surface: #12161d; --surface-2: #171c25; --surface-3: #1e242f;
@@ -32,12 +42,11 @@
   /* --- top bar --- */
   .topbar {
     position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px;
-    padding: 12px 24px; border-bottom: 1px solid var(--border);
+    padding: 12px 24px; padding-top: max(12px, env(safe-area-inset-top)); border-bottom: 1px solid var(--border);
     background: rgba(11, 14, 19, .8); backdrop-filter: blur(12px);
   }
   .brand { display: flex; align-items: center; gap: 10px; }
-  .brand-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; color: #fff; background: linear-gradient(135deg, #6e9fff, #8b6cff); box-shadow: 0 4px 14px rgba(110, 120, 255, .3); }
-  .brand-mark svg.icon { width: 18px; height: 18px; }
+  .brand-mark { display: block; width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 4px 14px rgba(110, 120, 255, .3); }
   .brand h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
   .topbar .spacer { flex: 1; }
   .live { display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12.5px; }
@@ -133,6 +142,18 @@
   .container .name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .container .status { color: var(--text-3); font-size: 12px; white-space: nowrap; }
   .container.group-start { border-top-color: var(--border-strong); }
+  .stack { grid-template-columns: minmax(120px, 170px) 1fr auto; align-items: start; }
+  .stack .stack-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 2px; }
+  .stack .services { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; padding-top: 3px; font-size: 12.5px; color: var(--text-2); }
+  .stack .services span.svc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .stack .services .svc-state { color: var(--text-3); }
+  .stack .side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .stack .side .since { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
+  .stack.attention { background: #1c2129; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); } .dot.muted { background: var(--text-3); }
+  .chip .spinner { width: 10px; height: 10px; border-width: 1.5px; }
+  .alert .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .alert .cta .muted { font-size: 12.5px; }
 
   /* --- actions --- */
   .action-groups { display: flex; flex-wrap: wrap; gap: 14px 24px; }
@@ -207,6 +228,8 @@
     .block { padding: 14px; }
     .container { grid-template-columns: 1fr auto; }
     .container .project { display: none; }
+    .stack { grid-template-columns: 1fr auto; }
+    .stack .services { grid-column: 1 / -1; grid-row: 2; padding-top: 0; }
     pre.log { height: 280px; }
     .action-groups { flex-direction: column; }
   }
@@ -215,7 +238,7 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <div class="brand-mark" id="brand-mark"></div>
+    <img class="brand-mark" src="/icon-rounded.svg" alt="">
     <h1>Steuerzentrale</h1>
   </div>
   <div class="spacer"></div>
@@ -245,6 +268,16 @@ const ACTION_HINTS = {
 };
 const ACTION_STATES = { running: ["läuft", "warn"], succeeded: ["erfolgreich", "ok"], failed: ["fehlgeschlagen", "bad"] };
 const VM_STATES = { running: ["läuft", "ok"], "shut off": ["aus", "warn"], paused: ["pausiert", "warn"], undefined: ["nicht definiert", "bad"] };
+// Stacks of modules/stacks (nixos-control): [text, kind, in transition]
+const STACK_STATES = {
+  running: ["läuft", "ok"], starting: ["startet", "warn", true], stopping: ["stoppt", "warn", true],
+  restarting: ["startet neu", "warn", true], unhealthy: ["unhealthy", "bad"], degraded: ["unvollständig", "bad"],
+  offline: ["offline", "bad"], failed: ["fehlgeschlagen", "bad"],
+};
+const SERVICE_STATES = {
+  running: ["", "ok"], done: ["beendet", "muted"], starting: ["startet", "warn"], restarting: ["startet neu", "warn"],
+  unhealthy: ["unhealthy", "bad"], stopped: ["gestoppt", "bad"], missing: ["fehlt", "bad"],
+};
 const REPO = "https://github.com/welles/nixos-config/commit/";
 // Results older than this are history: the log starts collapsed and the
 // diff's recommendation counts as outdated
@@ -269,7 +302,6 @@ function el(tag, attrs = {}, ...children) {
 }
 
 const ICONS = {
-  logo: "M12 14l4-4M3.34 19a10 10 0 1 1 17.32 0",
   server: "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2zM6 6h.01M6 18h.01",
   vm: "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 21h8M12 17v4",
   diff: "M12 3v10M7 8h10M7 19h10",
@@ -566,7 +598,24 @@ function renderRecommendation(card) {
   const box = alert(kind, kind === "ok" ? "check" : kind === "bad" ? "error" : "info", head, text);
   box.querySelector(".text")?.style.setProperty("white-space", "pre-wrap");
   if (stale) box.classList.add("stale");
+  // Offer the deployment the diff recommends, as long as the diff is current
+  const offer = !stale && diff.status === "succeeded" && card.target ? deployOffer(arrows) : null;
+  if (offer) {
+    const busy = card.busy || Object.values(actions).some(a => a.status === "running");
+    box.querySelector(".body").append(el("div", { class: "cta" },
+      actionButton(offer.primary, offer.primary === "switch" ? "Jetzt Switch ausführen" : "Boot ausführen", () => act(card.target, offer.primary), { kind: "primary", disabled: busy }),
+      offer.secondary ? actionButton(offer.secondary, "Trotzdem Switch", () => act(card.target, offer.secondary), { disabled: busy }) : null,
+      offer.primary === "boot" ? el("span", { class: "muted" }, "danach neu starten") : null));
+  }
   card.recommendation.replaceChildren(box);
+}
+
+// What nixos-diff's verdict suggests: {primary, secondary} or null
+function deployOffer(arrows) {
+  if (/nh-switch is (safe|fine)/.test(arrows)) return { primary: "switch" };
+  if (/A reboot is needed anyway/.test(arrows)) return { primary: "boot", secondary: "switch" };
+  if (/=> nh-boot/.test(arrows)) return { primary: "boot" };
+  return null;
 }
 
 function renderLogHead(card) {
@@ -623,10 +672,15 @@ function health(target) {
   if (!s) return ["Unbekannt", "warn"];
   const problems = s.failedUnits.length
     + (s.zfs ?? []).filter(p => p.health !== "ONLINE").length
-    + (s.docker ?? []).filter(c => c.status.includes("unhealthy") || c.state !== "running").length
+    + (s.stacks
+      ? s.stacks.filter(st => STACK_STATES[st.state]?.[1] !== "ok" && !STACK_STATES[st.state]?.[2]).length
+        + otherContainers(s).filter(c => c.status.includes("unhealthy") || c.state !== "running").length
+      : (s.docker ?? []).filter(c => c.status.includes("unhealthy") || c.state !== "running").length)
     + (s.ups && !(s.ups.status || "").includes("ONLINE") ? 1 : 0);
   if (problems) return [problems === 1 ? "1 Problem" : `${problems} Probleme`, "bad"];
   if (s.nixos.rebootReasons.length) return ["Neustart ausstehend", "warn"];
+  const moving = (s.stacks ?? []).filter(st => STACK_STATES[st.state]?.[2]).length;
+  if (moving) return [moving === 1 ? "1 Stack startet" : `${moving} Stacks starten`, "warn"];
   return ["Alles in Ordnung", "ok"];
 }
 
@@ -714,30 +768,77 @@ function renderInfo(target, card) {
         el("div", {}, el("div", { class: "label" }, "Restlaufzeit"), el("div", { class: "value" }, `${s.ups.timeLeft ?? "?"} Min`)),
         el("div", {}, el("div", { class: "label" }, "Last"), el("div", { class: "value" }, `${s.ups.load ?? "?"} %`))))));
   }
-  if (s.docker?.length) {
-    const running = s.docker.filter(c => c.state === "running");
-    const unhealthy = s.docker.filter(c => c.status.includes("unhealthy"));
-    const stopped = s.docker.filter(c => c.state !== "running");
-    const projects = new Map();
-    for (const c of s.docker) projects.set(c.project ?? "–", [...(projects.get(c.project ?? "–") ?? []), c]);
-    const details = el("details", { class: "docker", open: card.dockerOpen ?? (unhealthy.length + stopped.length > 0) },
-      el("summary", {},
-        el("h3", { class: "section-title", style: "margin: 0" }, icon("box"), "Docker"),
-        chip(`${running.length} laufen`, "ok"),
-        unhealthy.length ? chip(`${unhealthy.length} unhealthy`, "bad") : null,
-        stopped.length ? chip(`${stopped.length} gestoppt`, "warn") : null,
-        el("span", { class: "chevron" }, icon("chevron"))),
-      el("div", { class: "rows" }, [...projects].map(([project, containers]) => containers.map((c, i) => {
-        const kind = c.status.includes("unhealthy") ? "bad" : c.state === "running" ? "ok" : "warn";
-        return el("div", { class: `row container ${i === 0 ? "group-start" : ""}` },
-          el("span", { class: "project", title: project }, i === 0 ? project : ""),
-          el("span", { class: "name" }, el("span", { class: `dot ${kind}` }), c.name),
-          el("span", { class: `status ${kind === "ok" ? "" : kind}` }, c.status));
-      }))));
-    details.querySelector("summary").addEventListener("click", () => { card.dockerOpen = !details.open; });
-    parts.push(details);
-  }
+  if (s.stacks?.length) parts.push(renderStacks(s, card));
+  else if (s.docker?.length) parts.push(renderContainers(s.docker, card));
   return parts;
+}
+
+// Containers that belong to none of the expected stacks
+function otherContainers(s) {
+  const known = new Set((s.stacks ?? []).map(st => st.project));
+  return (s.docker ?? []).filter(c => !known.has(c.project));
+}
+
+function dockerDetails(card, open, chips, rows) {
+  const details = el("details", { class: "docker", open: card.dockerOpen ?? open },
+    el("summary", {}, el("h3", { class: "section-title", style: "margin: 0" }, icon("box"), "Docker"), chips, el("span", { class: "chevron" }, icon("chevron"))),
+    el("div", { class: "rows" }, rows));
+  details.querySelector("summary").addEventListener("click", () => { card.dockerOpen = !details.open; });
+  return details;
+}
+
+function containerRows(containers) {
+  const projects = new Map();
+  for (const c of containers) projects.set(c.project ?? "–", [...(projects.get(c.project ?? "–") ?? []), c]);
+  return [...projects].map(([project, list]) => list.map((c, i) => {
+    const kind = c.status.includes("unhealthy") ? "bad" : c.state === "running" ? "ok" : "warn";
+    return el("div", { class: `row container ${i === 0 ? "group-start" : ""}` },
+      el("span", { class: "project", title: project }, i === 0 ? project : ""),
+      el("span", { class: "name" }, el("span", { class: `dot ${kind}` }), c.name),
+      el("span", { class: `status ${kind === "ok" ? "" : kind}` }, c.status));
+  }));
+}
+
+// Without stacks.json: whatever Docker shows
+function renderContainers(docker, card) {
+  const running = docker.filter(c => c.state === "running");
+  const unhealthy = docker.filter(c => c.status.includes("unhealthy"));
+  const stopped = docker.filter(c => c.state !== "running");
+  return dockerDetails(card, unhealthy.length + stopped.length > 0, [
+    chip(`${running.length} laufen`, "ok"),
+    unhealthy.length ? chip(`${unhealthy.length} unhealthy`, "bad") : null,
+    stopped.length ? chip(`${stopped.length} gestoppt`, "warn") : null,
+  ], containerRows(docker));
+}
+
+// The stacks the configuration expects, also while Docker does not show them
+function renderStacks(s, card) {
+  const count = kind => s.stacks.filter(st => (STACK_STATES[st.state] ?? ["", "bad"])[1] === kind && !STACK_STATES[st.state]?.[2]).length;
+  const moving = s.stacks.filter(st => STACK_STATES[st.state]?.[2]).length;
+  const running = count("ok"), broken = s.stacks.length - running - moving;
+  const others = otherContainers(s);
+  const rows = s.stacks.map(st => {
+    const [text, kind, transition] = STACK_STATES[st.state] ?? [st.state, "bad"];
+    return el("div", { class: `row stack ${kind === "ok" ? "" : "attention"}` },
+      el("span", { class: "stack-name", title: st.unit }, st.name),
+      el("div", { class: "services" }, st.services.map(svc => {
+        let [svcText, svcKind] = SERVICE_STATES[svc.state] ?? [svc.state, "bad"];
+        // While the stack starts or stops, a missing container is expected
+        if (transition && (svc.state === "missing" || svc.state === "stopped")) [svcText, svcKind] = ["wartet", "warn"];
+        return el("span", { class: "svc", title: svc.status ?? "kein Container" }, el("span", { class: `dot ${svcKind}` }), svc.container,
+          svcText ? el("span", { class: "svc-state" }, svcText) : null);
+      })),
+      el("div", { class: "side" },
+        el("span", { class: `chip small ${kind}` }, transition ? el("span", { class: "spinner" }) : el("span", { class: "dot" }), text),
+        kind !== "ok" && st.since ? el("span", { class: "since" }, `seit ${ago(st.since).replace("vor ", "")}`) : null));
+  });
+  if (others.length) rows.push(el("div", { class: "row", style: "padding: 8px 14px 6px; font-size: 12px; color: var(--text-3)" }, "Weitere Container (nicht in der Konfiguration)"), containerRows(others));
+  return dockerDetails(card, broken + moving > 0, [
+    chip(`${running} ${running === 1 ? "Stack läuft" : "Stacks laufen"}`, "ok"),
+    moving ? el("span", { class: "chip warn" }, el("span", { class: "spinner" }), `${moving} ${moving === 1 ? "startet" : "starten"}`) : null,
+    broken ? chip(`${broken} gestört`, "bad") : null,
+    others.length ? chip(`${others.length} weitere`, "", true) : null,
+  ], rows);
 }
 
 function actionButton(iconName, label, onclick, { kind = "", disabled = false, title = null, state = null } = {}) {
@@ -845,7 +946,6 @@ async function refresh() {
   setLive(true, `Aktualisiert ${new Date().toLocaleTimeString("de-DE")}`);
 }
 
-document.getElementById("brand-mark").append(icon("logo"));
 
 // Status every 5 s; the log of a running action every second
 refresh();

@@ -13,6 +13,7 @@ Requests that change something must be POSTs with the header
 X-Control-Center, which a cross-site form cannot send.
 
   GET  /                                 the page
+  GET  /manifest.webmanifest, /icon…     web app manifest and icons (no login)
   GET  /api/state                        status of all targets
   GET  /api/log?target=&action=&cursor=  journal of an action's last run
   POST /api/action {target, action}      diff, switch, boot, reboot,
@@ -32,12 +33,27 @@ import jwt
 
 PORT = int(os.environ["CONTROL_CENTER_PORT"])
 HELPER_SOCKET = os.environ["CONTROL_CENTER_HELPER_SOCKET"]
-INDEX = os.environ["CONTROL_CENTER_INDEX"]
+ROOT = os.environ["CONTROL_CENTER_ROOT"]
 VMS = json.loads(os.environ.get("CONTROL_CENTER_VMS", "[]"))
 TEAM_DOMAIN = os.environ["CONTROL_CENTER_ACCESS_TEAM_DOMAIN"]
 AUDIENCE = os.environ.get("CONTROL_CENTER_ACCESS_AUDIENCE") or None
 
 TARGETS = ["host", *VMS]
+# Files of the page (path: file, content type). Manifest and icons are no
+# secret and served without Access's JWT: phones fetch them for installing
+# the app without the login cookie (bypass paths in cloudflare/apps.tf).
+FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/icon-rounded.svg": ("icon-rounded.svg", "image/svg+xml"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/icon-maskable-512.png": ("icon-maskable-512.png", "image/png"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    "/favicon.ico": ("icon-192.png", "image/png"),
+}
+PUBLIC = set(FILES) - {"/"}
 ACTIONS = ("diff", "switch", "boot", "reboot", "poweroff")
 VM_ACTIONS = ("vm-start", "vm-resume", "vm-shutdown", "vm-reboot", "vm-destroy")
 
@@ -95,13 +111,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.command == "POST":
             super().log_message(format, *args)
 
-    def send(self, code, body, content_type="application/json"):
+    def send(self, code, body, content_type="application/json", cache="no-store"):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
@@ -127,14 +143,21 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError) as e:
             self.send(502, {"ok": False, "error": f"Helper nicht erreichbar oder Antwort ungültig: {e}"})
 
+    def file(self, path):
+        name, content_type = FILES[path]
+        with open(os.path.join(ROOT, name), "rb") as f:
+            self.send(200, f.read(), content_type, "no-store" if path == "/" else "public, max-age=86400")
+
     def get(self):
+        url = urlparse(self.path)
+        if url.path in PUBLIC:
+            self.file(url.path)
+            return
         if self.authorize() is None:
             return
-        url = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path == "/":
-            with open(INDEX, "rb") as f:
-                self.send(200, f.read(), "text/html; charset=utf-8")
+            self.file("/")
         elif url.path == "/api/state":
             self.send(200, state())
         elif url.path == "/api/log" and query.get("target") in TARGETS and query.get("action") in ACTIONS[:3]:
