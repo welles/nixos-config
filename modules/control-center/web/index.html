@@ -589,12 +589,14 @@ function renderRecommendation(card) {
     : /nh-switch is safe/.test(arrows) || (!arrows && /^No changes/.test(text)) ? "ok"
     : "";
   const actions = card.target?.status?.actions ?? {};
-  const diff = actions.diff ?? {};
+  // The run whose lines are shown; it may lag behind the newest one until reloaded
+  const diff = card.log.state ?? actions.diff ?? {};
+  const current = diff.started === actions.diff?.started;
   const deployedAfter = ["switch", "boot"].some(a => (actions[a]?.started ?? 0) > (diff.started ?? 0));
-  const stale = diff.status !== "running" && (deployedAfter || !isFresh(diff));
+  const stale = !current || (diff.status !== "running" && (deployedAfter || !isFresh(diff)));
   const head = [
     "Empfehlung",
-    el("span", { class: "chip small", style: "margin-left: auto" }, stale ? (deployedAfter ? "veraltet · danach wurde deployt" : `veraltet · ${ago(diff.finished)}`) : ago(diff.finished)),
+    el("span", { class: "chip small", style: "margin-left: auto" }, stale ? (!current ? "veraltet · neuerer Diff wird geladen" : deployedAfter ? "veraltet · danach wurde deployt" : `veraltet · ${ago(diff.finished)}`) : ago(diff.finished)),
   ];
   const box = alert(kind, kind === "ok" ? "check" : kind === "bad" ? "error" : "info", head, text);
   box.querySelector(".text")?.style.setProperty("white-space", "pre-wrap");
@@ -919,7 +921,9 @@ function renderLog(target, card) {
 
   if (!open) return;
   if (!card.log.action) selectLog(target.id, latest ?? "diff");
-  else if (actions[card.log.action]?.status === "running" || card.log.state?.status === "running") loadLog(target.id);
+  else if (actions[card.log.action]?.status === "running" || card.log.state?.status === "running"
+    // A newer run finished between two polls (another device, a suspended page)
+    || (card.log.loaded && actions[card.log.action]?.started !== card.log.invocationStart)) loadLog(target.id);
   else { renderLogHead(card); renderRecommendation(card); }
 }
 
