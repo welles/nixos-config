@@ -29,7 +29,7 @@ services:
     # Pinned to the image of a commit on main (tags: sha-<short sha>), which
     # brings the Android app of the same commit; moved after every green CI
     # run of the app by .github/workflows/update-notes.yml
-    image: ghcr.io/welles/notes:sha-821acef
+    image: ghcr.io/welles/notes:sha-43a227e
     networks:
       notes:
         ipv4_address: 10.10.24.10
