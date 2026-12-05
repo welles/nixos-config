@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Steuerzentrale">
 <title>Steuerzentrale</title>
-<!-- With credentials: the manifest must pass Cloudflare Access like the page -->
+<!-- Manifest and icons are Access bypass paths (cloudflare/apps.tf); with
+     credentials the manifest still loads while the bypass is not applied -->
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="/icon-rounded.svg" type="image/svg+xml">
 <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
@@ -272,11 +273,11 @@ const VM_STATES = { running: ["läuft", "ok"], "shut off": ["aus", "warn"], paus
 const STACK_STATES = {
   running: ["läuft", "ok"], starting: ["startet", "warn", true], stopping: ["stoppt", "warn", true],
   restarting: ["startet neu", "warn", true], unhealthy: ["unhealthy", "bad"], degraded: ["unvollständig", "bad"],
-  offline: ["offline", "bad"], failed: ["fehlgeschlagen", "bad"],
+  offline: ["offline", "bad"], failed: ["fehlgeschlagen", "bad"], unknown: ["unbekannt", "muted"],
 };
 const SERVICE_STATES = {
   running: ["", "ok"], done: ["beendet", "muted"], starting: ["startet", "warn"], restarting: ["startet neu", "warn"],
-  unhealthy: ["unhealthy", "bad"], stopped: ["gestoppt", "bad"], missing: ["fehlt", "bad"],
+  unhealthy: ["unhealthy", "bad"], stopped: ["gestoppt", "bad"], missing: ["fehlt", "bad"], unknown: ["", "muted"],
 };
 const REPO = "https://github.com/welles/nixos-config/commit/";
 // Results older than this are history: the log starts collapsed and the
@@ -673,9 +674,9 @@ function health(target) {
   const problems = s.failedUnits.length
     + (s.zfs ?? []).filter(p => p.health !== "ONLINE").length
     + (s.stacks
-      ? s.stacks.filter(st => STACK_STATES[st.state]?.[1] !== "ok" && !STACK_STATES[st.state]?.[2]).length
-        + otherContainers(s).filter(c => c.status.includes("unhealthy") || c.state !== "running").length
-      : (s.docker ?? []).filter(c => c.status.includes("unhealthy") || c.state !== "running").length)
+      ? s.stacks.filter(st => (STACK_STATES[st.state]?.[1] ?? "bad") === "bad").length
+        + otherContainers(s).filter(c => c.status.includes("unhealthy")).length
+      : (s.docker ?? []).filter(c => c.status.includes("unhealthy")).length)
     + (s.ups && !(s.ups.status || "").includes("ONLINE") ? 1 : 0);
   if (problems) return [problems === 1 ? "1 Problem" : `${problems} Probleme`, "bad"];
   if (s.nixos.rebootReasons.length) return ["Neustart ausstehend", "warn"];
@@ -815,7 +816,7 @@ function renderContainers(docker, card) {
 function renderStacks(s, card) {
   const count = kind => s.stacks.filter(st => (STACK_STATES[st.state] ?? ["", "bad"])[1] === kind && !STACK_STATES[st.state]?.[2]).length;
   const moving = s.stacks.filter(st => STACK_STATES[st.state]?.[2]).length;
-  const running = count("ok"), broken = s.stacks.length - running - moving;
+  const running = count("ok"), broken = count("bad"), unknown = count("muted");
   const others = otherContainers(s);
   const rows = s.stacks.map(st => {
     const [text, kind, transition] = STACK_STATES[st.state] ?? [st.state, "bad"];
@@ -837,6 +838,7 @@ function renderStacks(s, card) {
     chip(`${running} ${running === 1 ? "Stack läuft" : "Stacks laufen"}`, "ok"),
     moving ? el("span", { class: "chip warn" }, el("span", { class: "spinner" }), `${moving} ${moving === 1 ? "startet" : "starten"}`) : null,
     broken ? chip(`${broken} gestört`, "bad") : null,
+    unknown ? chip(`${unknown} unbekannt`) : null,
     others.length ? chip(`${others.length} weitere`, "", true) : null,
   ], rows);
 }
