@@ -196,6 +196,8 @@ def unit_props(units, props):
 
 
 def service_state(container, oneshot):
+    if container is False:
+        return "unknown"
     if container is None:
         return "missing"
     state, status = container["state"], container["status"]
@@ -222,6 +224,8 @@ def stacks(containers):
         return None
     expected = json.loads(manifest)
     units = unit_props([s["unit"] for s in expected], ["ActiveState", "SubState", "StateChangeTimestamp"])
+    # docker ps failed (daemon busy or restarting): the containers are unknown, not missing
+    known = containers is not None
     by_label = {(c["project"], c["service"]): c for c in containers or []}
     by_name = {c["name"]: c for c in containers or []}
     result = []
@@ -231,7 +235,7 @@ def stacks(containers):
         since = timestamp(props.get("StateChangeTimestamp"))
         services = []
         for svc in stack["services"]:
-            container = by_label.get((stack["project"], svc["service"])) or by_name.get(svc["container"])
+            container = (by_label.get((stack["project"], svc["service"])) or by_name.get(svc["container"])) if known else False
             services.append({
                 "service": svc["service"],
                 "container": container["name"] if container else svc["container"] or svc["service"],
@@ -248,10 +252,15 @@ def stacks(containers):
             state = "failed"
         elif active != "active":
             state = "offline"
+        elif not known:
+            state = "unknown"
         elif "unhealthy" in states:
             state = "unhealthy"
         elif states <= {"running", "done"}:
             state = "running"
+        elif states <= {"running", "done", "starting"}:
+            # A container restarted (by Docker or by hand) and runs its healthcheck
+            state = "starting"
         elif states & {"missing", "starting", "restarting", "stopped"} and recent:
             # docker compose up pulls the images first: no containers yet
             state = "starting"
@@ -259,6 +268,9 @@ def stacks(containers):
             state = "restarting"
         else:
             state = "degraded"
+        if active == "active" and not recent:
+            # Derived from the containers: the unit's start says nothing about since when
+            since = None
         result.append({"name": stack["name"], "project": stack["project"], "unit": stack["unit"],
                        "state": state, "since": since, "services": services})
     return result
