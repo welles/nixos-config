@@ -1,7 +1,7 @@
 name: notes
 
 # Notes server (github.com/welles/notes-app): sync API and web app of the
-# post-its. Published by the server's Cloudflare Tunnel behind Cloudflare
+# modules (Stickies, Einkauf). Published by the server's Cloudflare Tunnel behind Cloudflare
 # Access (cloudflare/apps.tf): the browser logs in with Google, the apps send
 # a service token per device (cloudflare/access.tf). The server checks
 # Access's JWT itself (CloudflareAccess__*), so the port is bound to loopback
@@ -19,6 +19,11 @@ services:
       # Audience tag of the Access application (cloudflare/apps.tf,
       # `./tofu.sh output access_audiences`)
       CloudflareAccess__Audience: 7c5f0d20ced35a5924066a5500f593a7c8a2327e64d6b45f9208974bd05ad5ff
+    # Notes__Devices__<device>__ClientId/ClientSecret for the connection QR
+    # codes of the web app (cloudflare/notes-devices-secret.sh) and
+    # Notes__Ai__ApiKey
+    env_file:
+      - /run/secrets/notes
     healthcheck:
       # The ASP.NET image has neither curl nor wget
       test: ["CMD", "dotnet", "Notes.Server.dll", "--healthcheck"]

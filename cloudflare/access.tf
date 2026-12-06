@@ -72,7 +72,9 @@ output "music_manager_app_access_client_secret" {
 
 # One service token per device running the Notes apps (policy
 # "notes_devices" on notes.welles.app). Revoke a device by removing it here.
-# Enter its values in the app (Settings → Sync):
+# After an apply that changes them, ./notes-devices-secret.sh puts them into
+# the home server's secret "notes"; the web app then shows each device's
+# connection QR code (Einstellungen → Geräte). By hand:
 #
 #   ./tofu.sh output -json notes_access_client_ids
 #   ./tofu.sh output -json notes_access_client_secrets

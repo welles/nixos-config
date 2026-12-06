@@ -219,7 +219,9 @@
     };
     notes = {
       enabled = true;
-      secrets = [];
+      # Device service tokens (cloudflare/notes-devices-secret.sh) and the
+      # Anthropic API key (Notes__Ai__ApiKey), as environment lines
+      secrets = ["notes"];
       # No Caddy proxy: published through the Cloudflare Tunnel behind
       # Cloudflare Access (cloudflare/apps.tf), which is the app's only login.
       proxies = {};
