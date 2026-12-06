@@ -53,7 +53,7 @@ services:
     # Pinned to the image of a commit on main (tags: sha-<short sha>); moved
     # after every green CI run of the app by
     # .github/workflows/update-claude-remote-manager.yml
-    image: ghcr.io/welles/claude-remote-manager:sha-94279a0
+    image: ghcr.io/welles/claude-remote-manager:sha-e992e14
     networks:
       claude_remote_manager:
         ipv4_address: 10.10.23.10
