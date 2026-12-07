@@ -45,6 +45,8 @@
       url = "github:nix-community/NixOS-WSL";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Own nixpkgs on purpose: its Gradle dependency lock is recorded against it.
+    notes.url = "github:welles/notes-app";
   };
 
   outputs = {
