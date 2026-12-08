@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Writes the Weight Tracker service tokens of all devices (access.tf, weight_tracker_devices)
-# into the sops secret "weight_tracker" of the home server, as environment lines for
-# the stack (modules/stacks/weight_tracker):
+# Writes the Weight Tracker service tokens of all devices (access.tf,
+# weight_tracker_devices) into the sops secret "weight_tracker" of the home
+# server, as environment lines for the stack (modules/stacks/weight_tracker):
 #
 #   WeightTracker__Devices__<device>__ClientId=…
 #   WeightTracker__Devices__<device>__ClientSecret=…
 #
 # The web app shows them as connection QR codes (Einstellungen → Geräte).
-# Other lines of the secret (e.g. WeightTracker__Ai__ApiKey) are kept. Run it after
-# every `./tofu.sh apply` that adds, removes or rotates a device, then commit
-# hosts/nico-schokoladenelch-nixos/secrets.yaml and deploy.
+# Other lines of the secret (e.g. WeightTracker__Ai__ApiKey) are kept. Run it
+# after every `./tofu.sh apply` that adds, removes or rotates a device, then
+# commit hosts/nico-schokoladenelch-nixos/secrets.yaml and deploy.
 #
 # Usage: ./weight-tracker-devices-secret.sh
 set -euo pipefail

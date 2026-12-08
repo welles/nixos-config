@@ -53,6 +53,13 @@ jobs:
           fi
           new=${REV:0:7}
           echo "tag=sha-$new" >> "$GITHUB_OUTPUT"
+          # The stack starts with the placeholder sha-0000000: its first image is
+          # taken without the comparison (there is no such commit to compare with)
+          if [[ "$current" == "0000000" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "weight_tracker: first image sha-$new"
+            exit 0
+          fi
           if [[ "$REV" == "$current"* ]]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "weight_tracker is already at sha-$current. Stopping early."

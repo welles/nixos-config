@@ -234,7 +234,7 @@
       };
     };
     weight_tracker = {
-      # Disabled until its dataset, image and Access audience exist
+      # Disabled until its dataset and first image exist
       enabled = false;
       # Device service tokens (cloudflare/weight-tracker-devices-secret.sh)
       # and the Anthropic API key (WeightTracker__Ai__ApiKey), as
