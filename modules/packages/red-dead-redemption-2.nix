@@ -1,0 +1,109 @@
+# Red Dead Redemption 2 (Rockstar Games Launcher version) on Proton-GE via
+# umu-launcher
+#
+# `red-dead-redemption-2` and a menu entry. The game is bought and
+# downloaded through the Rockstar Games Launcher, which needs a Rockstar
+# account, so Nix only provides the launcher script: it runs the Rockstar
+# Games Launcher with umu-run and the Proton-GE build from nixpkgs in its own
+# prefix. Nothing of the game ends up in the Nix store (and with that in the
+# public Cachix cache).
+#
+# On the first start (no Rockstar Games Launcher in the prefix yet) the
+# script downloads the launcher's installer from Rockstar and runs it; sign
+# in afterwards and install the game (~120 GB) from the launcher into the
+# default folder. Every later start opens the launcher, which keeps the game
+# up to date and starts it.
+#
+# ~/.local/share/red-dead-redemption-2 holds the Proton prefix (game, launcher,
+# Social Club login and saves:
+# prefix/drive_c/users/steamuser/Documents/Rockstar Games) and the menu
+# icon; ~/.local/share/umu (umu-state.nix) holds the Steam Linux Runtime
+# umu-run downloads on the first start.
+{
+  config,
+  lib,
+  pkgs,
+  user,
+  persistRoot,
+  ...
+}: let
+  pname = "red-dead-redemption-2";
+  inherit (config.users.users.${user}) home;
+
+  launcher = pkgs.writeShellApplication {
+    name = pname;
+    runtimeInputs = [
+      pkgs.umu-launcher
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.icoutils
+      pkgs.libnotify
+    ];
+    text = ''
+      installer_url="https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe"
+      base="''${XDG_DATA_HOME:-$HOME/.local/share}/${pname}"
+      rockstar="$base/prefix/drive_c/Program Files/Rockstar Games"
+      launcher="$rockstar/Launcher/Launcher.exe"
+      game="$rockstar/Red Dead Redemption 2/RDR2.exe"
+      mkdir -p "$base/prefix"
+
+      notify() {
+        echo "${pname}: $1" >&2
+        notify-send --app-name="Red Dead Redemption 2" --icon="$base/icon.png" "Red Dead Redemption 2" "$1" 2>/dev/null || true
+      }
+
+      export WINEPREFIX="$base/prefix"
+      export PROTONPATH="${pkgs.proton-ge-bin.steamcompattool}"
+      export GAMEID="umu-default"
+      export STORE="none"
+
+      if [ ! -f "$launcher" ]; then
+        notify "Installing the Rockstar Games Launcher ..."
+        setup="$base/Rockstar-Games-Launcher.exe"
+        if ! curl -fL --progress-bar --output "$setup" "$installer_url"; then
+          rm -f "$setup"
+          notify "Downloading the Rockstar Games Launcher failed."
+          exit 1
+        fi
+        umu-run "$setup" || true
+        rm -f "$setup"
+        if [ ! -f "$launcher" ]; then
+          notify "The Rockstar Games Launcher was not installed."
+          exit 1
+        fi
+      fi
+
+      # Menu icon from the game's executable, once the game is installed
+      icon="$base/icon.png"
+      if [ ! -s "$icon" ] && [ -f "$game" ]; then
+        ico=$(mktemp --suffix=.ico)
+        if ! wrestool --extract --type=14 "$game" >"$ico" 2>/dev/null ||
+          ! icotool --extract --index=1 --output="$icon" "$ico" 2>/dev/null; then
+          rm -f "$icon"
+        fi
+        rm -f "$ico"
+      fi
+
+      cd "$(dirname "$launcher")"
+      exec umu-run "$launcher" "$@"
+    '';
+  };
+
+  desktopItem = pkgs.makeDesktopItem {
+    name = pname;
+    desktopName = "Red Dead Redemption 2";
+    comment = "Open-world western by Rockstar Games";
+    exec = pname;
+    icon = "${home}/.local/share/${pname}/icon.png";
+    categories = ["Game"];
+    startupWMClass = "rdr2.exe";
+  };
+in {
+  imports = [../umu-state.nix];
+
+  environment.systemPackages = [launcher desktopItem];
+
+  environment.persistence = lib.mkIf (persistRoot != null) {
+    ${persistRoot}.users.${user}.directories = [".local/share/${pname}"];
+  };
+}

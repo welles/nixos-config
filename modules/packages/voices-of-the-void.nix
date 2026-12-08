@@ -21,8 +21,8 @@
 #
 # ~/.local/share/voices-of-the-void holds the game, the Proton prefix
 # (saves: prefix/drive_c/users/steamuser/AppData/Local/VotV/Saved, so an
-# update keeps them) and the menu icon; ~/.local/share/umu holds the Steam
-# Linux Runtime umu-run downloads on the first start.
+# update keeps them) and the menu icon; ~/.local/share/umu (umu-state.nix)
+# holds the Steam Linux Runtime umu-run downloads on the first start.
 {
   config,
   lib,
@@ -163,12 +163,11 @@
     startupWMClass = "votv-win64-shipping.exe";
   };
 in {
+  imports = [../umu-state.nix];
+
   environment.systemPackages = [launcher desktopItem];
 
   environment.persistence = lib.mkIf (persistRoot != null) {
-    ${persistRoot}.users.${user}.directories = [
-      ".local/share/${pname}"
-      ".local/share/umu"
-    ];
+    ${persistRoot}.users.${user}.directories = [".local/share/${pname}"];
   };
 }

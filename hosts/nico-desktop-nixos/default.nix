@@ -57,7 +57,6 @@
     # Packages
     ../../modules/packages/antigravity.nix
     ../../modules/packages/azure-cli.nix
-    ../../modules/packages/bottles.nix
     ../../modules/packages/calibre.nix
     ../../modules/packages/chatgpt.nix
     ../../modules/packages/cheat-engine.nix
@@ -74,6 +73,7 @@
     ../../modules/packages/occt.nix
     ../../modules/packages/powershell.nix
     ../../modules/packages/prismlauncher.nix
+    ../../modules/packages/red-dead-redemption-2.nix
     ../../modules/packages/remmina.nix
     ../../modules/packages/solaar.nix
     ../../modules/packages/steam.nix
