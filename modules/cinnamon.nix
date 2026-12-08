@@ -12,7 +12,8 @@
 # are separate features (see cinnamon-panel-windows). The background changes
 # every hour to a random dark KDE wallpaper. GNOME
 # Terminal (Cinnamon's terminal) uses FiraCode Nerd Font 10 with pastel
-# colours on #212226, Qt applications follow the GTK theme. No screen locking or blanking.
+# colours on #212226, Qt applications follow the GTK theme. Nemo (the file
+# manager) shows hidden files in the list view. No screen locking or blanking.
 # Set in dconf by
 # Home Manager on every activation (changes in Cinnamon's settings don't
 # last).
@@ -140,6 +141,11 @@ in {
           lock-enabled = false;
         };
         "org/cinnamon/settings-daemon/plugins/power".sleep-display-ac = 0;
+
+        "org/nemo/preferences" = {
+          show-hidden-files = true;
+          default-folder-viewer = "list-view";
+        };
       };
     })
   ];
