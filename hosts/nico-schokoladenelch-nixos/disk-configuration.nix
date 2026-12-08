@@ -317,6 +317,14 @@
               "com.sun:auto-snapshot" = "true";
             };
           };
+          "weight_tracker" = {
+            type = "zfs_fs";
+            mountpoint = "/mnt/bucket/weight_tracker";
+            options = {
+              mountpoint = "legacy";
+              "com.sun:auto-snapshot" = "true";
+            };
+          };
           # Docker images, containers and volumes. Not snapshotted: images can
           # be pulled again, and snapshots kept deleted layers for months.
           "docker" = {
