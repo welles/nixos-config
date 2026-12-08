@@ -153,14 +153,16 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
-      # The new flake.lock was resolved against the run's flake.nix. If that
-      # changed in the meantime, the lock may not match it any more.
-      - name: Check that flake.nix is unchanged
+      # The new flake.lock was resolved against the run's flake.nix and
+      # flake.lock. If either changed in the meantime (e.g. "Update Notes
+      # Input" moved an input forward), committing would not match flake.nix
+      # or would move that input back.
+      - name: Check that flake.nix and flake.lock are unchanged
         env:
           RUN_SHA: ${{ github.sha }}
         run: |
-          if ! git diff --quiet "$RUN_SHA" HEAD -- flake.nix; then
-            echo "::error::flake.nix changed since this run started; run the workflow again."
+          if ! git diff --quiet "$RUN_SHA" HEAD -- flake.nix flake.lock; then
+            echo "::error::flake.nix or flake.lock changed since this run started; run the workflow again."
             exit 1
           fi
 

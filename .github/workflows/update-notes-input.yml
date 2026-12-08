@@ -1,11 +1,13 @@
 name: Update Notes Input
 
-# Moves the flake input `notes` (the desktop apps Stickies and Aufgaben) to a
-# new commit of welles/notes-app. Started by that repository after a green
-# `clients` run on its main branch, with that commit as `rev`. Only this input
+# Moves the flake input `notes` (the desktop apps Stickies and Aufgaben) of
+# welles/notes-app forward. Started by that repository after a green `clients`
+# run on its main branch, with that commit as `rev`; the input follows the
+# branch, so it is locked to its tip (which contains `rev`). Only this input
 # changes; the hosts that use it are built first. The other inputs keep moving
 # with the nightly "Update Flake Inputs"; that may run at the same time, so
-# the lock is taken again on the branch tip before committing.
+# the lock is taken again on the branch tip before committing (and the nightly
+# does not commit over a lock that changed while it ran).
 
 # Not the nightly's group: a queued run in a group cancels the pending one.
 # A newer dispatch replacing a pending older one is fine.
@@ -22,19 +24,28 @@ on:
 
 env:
   APP_REPO: welles/notes-app
-  # The module that installs the apps; every host importing it is built.
+  # The module that installs the apps; every host referring to it is built.
   MODULE: modules/packages/notes.nix
 
 jobs:
   update:
     runs-on: ubuntu-latest
     outputs:
+      base: ${{ steps.base.outputs.sha }}
       changed: ${{ steps.lock.outputs.changed }}
       locked: ${{ steps.lock.outputs.locked }}
       hosts: ${{ steps.hosts.outputs.hosts }}
     steps:
+      # The branch tip, not the dispatch's commit: a run that waited in the
+      # group would otherwise compare with a lock the previous run replaced.
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Remember the commit
+        id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Install nix
         uses: cachix/install-nix-action@v31
@@ -81,7 +92,7 @@ jobs:
         id: hosts
         if: steps.lock.outputs.changed == 'true'
         run: |
-          hosts=$(grep -lF "$MODULE" hosts/*/default.nix | xargs -r -n1 dirname | xargs -r -n1 basename | jq -Rnc '[inputs]')
+          hosts=$(grep -rlF "$(basename "$(dirname "$MODULE")")/$(basename "$MODULE")" hosts/ | cut -d/ -f2 | sort -u | jq -Rnc '[inputs]')
           if [[ "$hosts" == "[]" ]]; then
             echo "::error::no host imports $MODULE"
             exit 1
@@ -108,6 +119,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.update.outputs.base }}
 
       - name: Download updated flake.lock
         uses: actions/download-artifact@v8
@@ -148,7 +161,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
+      # Before the checkout: keeps the time between checkout and commit short.
+      - name: Install nix
+        uses: cachix/install-nix-action@v31
+
       # The branch tip, not the run's commit: ghcommit-action refuses to
       # commit unless the branch still points at the checked-out commit, and
       # image updates of the stacks land while the hosts build.
@@ -157,15 +175,17 @@ jobs:
         with:
           ref: ${{ github.ref_name }}
 
-      - name: Install nix
-        uses: cachix/install-nix-action@v31
-
       # Lock again on the tip (another input or flake.nix may have changed
       # meanwhile) and commit only if it resolves to the commit that was built.
+      # notes-app moved on during the build: start again for its new tip (a
+      # commit outside the client paths starts no run of its own there).
       - name: Update the input on the tip
         id: relock
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           LOCKED: ${{ needs.update.outputs.locked }}
+          WORKFLOW: ${{ github.workflow_ref }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           current=$(jq -r '.nodes.notes.locked.rev' flake.lock)
           if [[ "$current" == "$LOCKED" ]]; then
@@ -177,7 +197,9 @@ jobs:
           now=$(jq -r '.nodes.notes.locked.rev' flake.lock)
           if [[ "$now" != "$LOCKED" ]]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::notes-app moved on to $now since the build of $LOCKED; its own run will update the input."
+            echo "::notice::notes-app moved on to $now since the build of $LOCKED; starting again for it."
+            workflow=${WORKFLOW%@*}
+            gh workflow run "${workflow##*/}" --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f rev="$now"
             exit 0
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
