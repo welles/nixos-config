@@ -104,3 +104,29 @@ output "notes_access_client_secrets" {
   value     = { for device, token in cloudflare_zero_trust_access_service_token.notes : device => token.client_secret }
   sensitive = true
 }
+
+# One service token per device running the Weight Tracker app (policy
+# "weight_tracker_devices" on weight.welles.app). Revoke a device by removing
+# it here. After an apply that changes them, ./weight-tracker-devices-secret.sh
+# puts them into the home server's secret "weight_tracker"; the web app then
+# shows each device's connection QR code (Einstellungen → Geräte).
+locals {
+  weight_tracker_devices = toset(["phone"])
+}
+
+resource "cloudflare_zero_trust_access_service_token" "weight_tracker" {
+  for_each = local.weight_tracker_devices
+
+  account_id = local.account_id
+  name       = "Weight Tracker ${each.key}"
+  duration   = "forever"
+}
+
+output "weight_tracker_access_client_ids" {
+  value = { for device, token in cloudflare_zero_trust_access_service_token.weight_tracker : device => token.client_id }
+}
+
+output "weight_tracker_access_client_secrets" {
+  value     = { for device, token in cloudflare_zero_trust_access_service_token.weight_tracker : device => token.client_secret }
+  sensitive = true
+}
