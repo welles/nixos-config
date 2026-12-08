@@ -25,13 +25,21 @@
     version = "1";
     dontUnpack = true;
     nativeBuildInputs = [pkgs.qt6.wrapQtAppsHook];
-    buildInputs = [pkgs.qt6.qtbase pkgs.qt6.qtwayland];
+    buildInputs = [pkgs.qt6.qtbase];
+    # The hook only wraps ELF binaries on its own, so the script is wrapped
+    # explicitly. The KDE platform theme (icons, colors) still comes from the
+    # session's QT_PLUGIN_PATH, which Plasma imports into the systemd user
+    # manager.
+    dontWrapQtApps = true;
     installPhase = ''
       runHook preInstall
       install -Dm755 ${./push_to_talk.py} "$out/bin/foot-pedal-push-to-talk"
       substituteInPlace "$out/bin/foot-pedal-push-to-talk" \
         --replace-fail '#!/usr/bin/env python3' '#!${python}/bin/python3'
       runHook postInstall
+    '';
+    postFixup = ''
+      wrapQtApp "$out/bin/foot-pedal-push-to-talk"
     '';
   };
 
@@ -74,10 +82,15 @@ in {
     # The tray icon registers with the panel's StatusNotifierWatcher
     after = ["plasma-plasmashell.service" "pipewire-pulse.service"];
     serviceConfig = {
+      # Ready once the SIGUSR1 handler is installed, so push-to-talk-toggle
+      # (is-active) never signals it too early
+      Type = "notify";
       ExecStart = "${pushToTalk}/bin/foot-pedal-push-to-talk ${vendorId} ${productId} ${source} ${pactl}";
       # Never leave the mic muted when the tray stops
-      ExecStopPost = "${pactl} set-source-mute ${source} 0";
+      # "-": PipeWire may already be gone at logout
+      ExecStopPost = "-${pactl} set-source-mute ${source} 0";
       Restart = "on-failure";
+      RestartSec = 2;
       Slice = "app.slice";
     };
   };
