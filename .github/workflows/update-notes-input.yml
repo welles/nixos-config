@@ -1,0 +1,195 @@
+name: Update Notes Input
+
+# Moves the flake input `notes` (the desktop apps Stickies and Aufgaben) to a
+# new commit of welles/notes-app. Started by that repository after a green
+# `clients` run on its main branch, with that commit as `rev`. Only this input
+# changes; the hosts that use it are built first. The other inputs keep moving
+# with the nightly "Update Flake Inputs"; that may run at the same time, so
+# the lock is taken again on the branch tip before committing.
+
+# Not the nightly's group: a queued run in a group cancels the pending one.
+# A newer dispatch replacing a pending older one is fine.
+concurrency:
+  group: notes-app-input
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: "Full commit SHA of welles/notes-app whose desktop build passed"
+        required: true
+
+env:
+  APP_REPO: welles/notes-app
+  # The module that installs the apps; every host importing it is built.
+  MODULE: modules/packages/notes.nix
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.lock.outputs.changed }}
+      locked: ${{ steps.lock.outputs.locked }}
+      hosts: ${{ steps.hosts.outputs.hosts }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Set up Cachix
+        uses: cachix/cachix-action@v17
+        with:
+          name: welles-nixos-config
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+      # Only move forward: runs can finish out of order, and an older commit
+      # must not replace a newer one that is already locked. The input follows
+      # the default branch, so it is updated to its tip, which contains `rev`.
+      - name: Update the input
+        id: lock
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REV: ${{ inputs.rev }}
+        run: |
+          if [[ ! "$REV" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::rev must be a full 40-character commit SHA, got '$REV'"
+            exit 1
+          fi
+          current=$(jq -r '.nodes.notes.locked.rev' flake.lock)
+          status=$(gh api "repos/$APP_REPO/compare/$current...$REV" --jq .status)
+          if [[ "$status" != "ahead" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "$REV is not newer than the locked $current (compare: $status). Stopping early."
+            exit 0
+          fi
+          nix flake update notes
+          locked=$(jq -r '.nodes.notes.locked.rev' flake.lock)
+          status=$(gh api "repos/$APP_REPO/compare/$REV...$locked" --jq .status)
+          if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
+            echo "::error::the input resolved to $locked, which does not contain $REV (compare: $status)"
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "locked=$locked" >> "$GITHUB_OUTPUT"
+          echo "notes: ${current:0:7} -> ${locked:0:7}"
+          git diff --stat flake.lock
+
+      - name: Find the hosts using it
+        id: hosts
+        if: steps.lock.outputs.changed == 'true'
+        run: |
+          hosts=$(grep -lF "$MODULE" hosts/*/default.nix | xargs -r -n1 dirname | xargs -r -n1 basename | jq -Rnc '[inputs]')
+          if [[ "$hosts" == "[]" ]]; then
+            echo "::error::no host imports $MODULE"
+            exit 1
+          fi
+          echo "hosts=$hosts" >> "$GITHUB_OUTPUT"
+          echo "Hosts: $hosts"
+
+      - name: Upload updated flake.lock
+        if: steps.lock.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-lock
+          path: flake.lock
+          retention-days: 1
+
+  build:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        host: ${{ fromJson(needs.update.outputs.hosts) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download updated flake.lock
+        uses: actions/download-artifact@v8
+        with:
+          name: flake-lock
+          path: .
+
+      - name: Install nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Set up Cachix
+        uses: cachix/cachix-action@v17
+        with:
+          name: welles-nixos-config
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+      - name: Build NixOS Configuration (${{ matrix.host }})
+        env:
+          HOST: ${{ matrix.host }}
+        run: |
+          set -o pipefail
+          if ! nix build ".#nixosConfigurations.\"$HOST\".config.system.build.toplevel" 2>&1 | tee build.log; then
+            {
+              echo "### Build of \`$HOST\` failed"
+              echo '```'
+              tail -n 80 build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=Build of $HOST failed::see the job summary"
+            exit 1
+          fi
+
+  # Unlike the nightly update, a failed build holds the commit back: only
+  # this input changed, so nothing else waits for it.
+  commit:
+    needs: [update, build]
+    if: needs.update.outputs.changed == 'true' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # The branch tip, not the run's commit: ghcommit-action refuses to
+      # commit unless the branch still points at the checked-out commit, and
+      # image updates of the stacks land while the hosts build.
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Install nix
+        uses: cachix/install-nix-action@v31
+
+      # Lock again on the tip (another input or flake.nix may have changed
+      # meanwhile) and commit only if it resolves to the commit that was built.
+      - name: Update the input on the tip
+        id: relock
+        env:
+          LOCKED: ${{ needs.update.outputs.locked }}
+        run: |
+          current=$(jq -r '.nodes.notes.locked.rev' flake.lock)
+          if [[ "$current" == "$LOCKED" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "notes is already at $LOCKED. Stopping early."
+            exit 0
+          fi
+          nix flake update notes
+          now=$(jq -r '.nodes.notes.locked.rev' flake.lock)
+          if [[ "$now" != "$LOCKED" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::notes-app moved on to $now since the build of $LOCKED; its own run will update the input."
+            exit 0
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git diff --stat flake.lock
+
+      - name: Commit and push changes
+        if: steps.relock.outputs.changed == 'true'
+        uses: planetscale/ghcommit-action@v0.2.22
+        with:
+          commit_message: "chore(notes): update input to ${{ needs.update.outputs.locked }}"
+          repo: ${{ github.repository }}
+          branch: ${{ github.ref_name }}
+          file_pattern: "flake.lock"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
