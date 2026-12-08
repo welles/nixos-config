@@ -50,6 +50,7 @@
 
     # Services & hardware
     ../../modules/easyeffects-voice-mic.nix
+    ../../modules/foot-pedal-push-to-talk
     ../../modules/home-assistant-api
     ../../modules/removable-media.nix
     ../../modules/user-password-plaintext.nix
