@@ -1,0 +1,58 @@
+name: weight_tracker
+
+# Weight Tracker (github.com/welles/weight-tracker): calorie and weight
+# tracker, web app and API of its Android app. Published by the server's
+# Cloudflare Tunnel behind Cloudflare Access (cloudflare/apps.tf): the browser
+# logs in with Google, the app sends its device's service token
+# (cloudflare/access.tf). The server checks Access's JWT itself
+# (CloudflareAccess__*), so the port is bound to loopback only.
+#
+# The image runs as UID 1654 (the .NET images' APP_UID); the data directory
+# belongs to it (tmpfiles in modules/stacks/default.nix).
+
+services:
+  weight_tracker:
+    container_name: weight_tracker
+    environment:
+      TZ: Europe/Berlin
+      CloudflareAccess__TeamDomain: nicowelles.cloudflareaccess.com
+      # Audience tag of the Access application (cloudflare/apps.tf,
+      # `./tofu.sh output access_audiences`)
+      CloudflareAccess__Audience: 31466c0ae55cdb02fba1375eb4c0f4b8f4b09f508be88d943fdad414394c5c3d
+    # WeightTracker__Devices__<device>__ClientId/ClientSecret for the
+    # connection QR code of the web app
+    # (cloudflare/weight-tracker-devices-secret.sh) and
+    # WeightTracker__Ai__ApiKey
+    env_file:
+      - /run/secrets/weight_tracker
+    healthcheck:
+      # The ASP.NET image has neither curl nor wget
+      test: ["CMD", "dotnet", "WeightTracker.Server.dll", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Pinned to the image of a commit on main (tags: sha-<short sha>), which
+    # brings the Android app of the same commit; moved after every green CI
+    # run of the app by .github/workflows/update-weight-tracker.yml
+    image: ghcr.io/welles/weight-tracker:sha-0000000
+    networks:
+      weight_tracker:
+        ipv4_address: 10.10.26.10
+    ports:
+      - 127.0.0.1:50260:8080/tcp
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      # SQLite database and Data Protection keys
+      - /mnt/bucket/weight_tracker/data:/data:rw
+
+networks:
+  weight_tracker:
+    name: weight_tracker
+    driver: bridge
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.10.26.0/24

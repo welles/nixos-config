@@ -233,6 +233,24 @@
         paths = [];
       };
     };
+    weight_tracker = {
+      # Disabled until its dataset and first image exist
+      enabled = false;
+      # Device service tokens (cloudflare/weight-tracker-devices-secret.sh)
+      # and the Anthropic API key (WeightTracker__Ai__ApiKey), as
+      # environment lines
+      secrets = ["weight_tracker"];
+      # No Caddy proxy: published through the Cloudflare Tunnel behind
+      # Cloudflare Access (cloudflare/apps.tf), which is the app's only login.
+      proxies = {};
+      # Data directory owned by the image's user (APP_UID of the .NET
+      # images); Docker would create a missing one owned by root
+      tmpfiles = ["d /mnt/bucket/weight_tracker/data 0750 1654 1654 -"];
+      backup = {
+        enable = false;
+        paths = [];
+      };
+    };
     ntfy = {
       enabled = true;
       secrets = [];
