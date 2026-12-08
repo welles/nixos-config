@@ -234,8 +234,7 @@
       };
     };
     weight_tracker = {
-      # Disabled until its dataset and first image exist
-      enabled = false;
+      enabled = true;
       # Device service tokens (cloudflare/weight-tracker-devices-secret.sh)
       # and the Anthropic API key (WeightTracker__Ai__ApiKey), as
       # environment lines
