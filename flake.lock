@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "discord-voice-overlay": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795207969,
+        "narHash": "sha256-eQhw7K+GHkiZtwkq0t75vSuoX3Mkp0CTYjjpDjnsiXw=",
+        "owner": "Roddygithub",
+        "repo": "discord-voice-overlay",
+        "rev": "373cdeccf654ef72ec60b56e5b8b01fff17fa481",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Roddygithub",
+        "ref": "v1.4.2",
+        "repo": "discord-voice-overlay",
+        "type": "github"
+      }
+    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -213,6 +230,7 @@
     },
     "root": {
       "inputs": {
+        "discord-voice-overlay": "discord-voice-overlay",
         "disko": "disko",
         "home-manager": "home-manager",
         "home-manager-unstable": "home-manager-unstable",
@@ -222,7 +240,8 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "notes": "notes",
         "plasma-manager-unstable": "plasma-manager-unstable",
-        "sops-nix": "sops-nix"
+        "sops-nix": "sops-nix",
+        "vencord": "vencord"
       }
     },
     "sops-nix": {
@@ -242,6 +261,22 @@
       "original": {
         "owner": "Mic92",
         "repo": "sops-nix",
+        "type": "github"
+      }
+    },
+    "vencord": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796773705,
+        "narHash": "sha256-cpMJLNVFCONAGSRxY7Mq5SLnvzD0pLl4GzqRwunR/ek=",
+        "owner": "Vendicated",
+        "repo": "Vencord",
+        "rev": "d2ca11f59747f1c4fb7c10a3fee62c2ef40186f2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Vendicated",
+        "repo": "Vencord",
         "type": "github"
       }
     }

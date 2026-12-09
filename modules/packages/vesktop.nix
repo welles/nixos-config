@@ -11,7 +11,9 @@
 
         # Vesktop keeps its own copy of Vencord and updates it itself
         # (`vencord.useSystem` stays off), so plugins that break with a Discord
-        # update get fixed without waiting for nixpkgs.
+        # update get fixed without waiting for nixpkgs. Hosts with
+        # modules/vesktop-voice-overlay use a Vencord built from the flake
+        # input instead.
 
         # Settings below are merged into the writable settings files, so
         # changes made in the app are kept.

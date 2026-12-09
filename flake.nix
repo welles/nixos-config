@@ -47,6 +47,20 @@
     };
     # Own nixpkgs on purpose: its Gradle dependency lock is recorded against it.
     notes.url = "github:welles/notes-app";
+    # Vencord's development branch, the same one Vesktop's own updater
+    # follows. Built with the voice overlay plugin in
+    # modules/vesktop-voice-overlay.
+    vencord = {
+      url = "github:Vendicated/Vencord";
+      flake = false;
+    };
+    # Pinned to a release tag on purpose: its Vencord plugin runs inside
+    # Vesktop with access to the Discord session, so new versions are
+    # reviewed and bumped by hand.
+    discord-voice-overlay = {
+      url = "github:Roddygithub/discord-voice-overlay/v1.4.2";
+      flake = false;
+    };
   };
 
   outputs = {
