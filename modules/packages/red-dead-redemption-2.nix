@@ -12,7 +12,8 @@
 # script downloads the launcher's installer from Rockstar and runs it; sign
 # in afterwards and install the game (~120 GB) from the launcher into the
 # default folder. Every later start opens the launcher, which keeps the game
-# up to date and starts it.
+# up to date and starts it. Starting it again while it runs only shows a
+# notification instead of a second Wine session in the same prefix.
 #
 # ~/.local/share/red-dead-redemption-2 holds the Proton prefix (game, launcher,
 # Social Club login and saves:
@@ -38,6 +39,7 @@
       pkgs.curl
       pkgs.icoutils
       pkgs.libnotify
+      pkgs.util-linux
     ];
     text = ''
       installer_url="https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe"
@@ -52,9 +54,22 @@
         notify-send --app-name="Red Dead Redemption 2" --icon="$base/icon.png" "Red Dead Redemption 2" "$1" 2>/dev/null || true
       }
 
+      # One instance at a time: every umu-run starts its own container with
+      # its own wineserver, so a second start (e.g. while the launcher sits
+      # in the tray or restarts itself through LauncherPatcher.exe) would run
+      # two Wine sessions in the same prefix. The lock fd is inherited by
+      # umu-run and the Wine processes, so it is held until all of them exit.
+      exec 9>"$base/.lock"
+      if ! flock --nonblock 9; then
+        notify "The Rockstar Games Launcher is already running (it may be in the system tray)."
+        exit 0
+      fi
+
       export WINEPREFIX="$base/prefix"
       export PROTONPATH="${pkgs.proton-ge-bin.steamcompattool}"
-      export GAMEID="umu-default"
+      # umu database entry for the standalone Rockstar version, so the
+      # Red Dead Redemption 2 protonfixes apply
+      export GAMEID="umu-1174180"
       export STORE="none"
 
       if [ ! -f "$launcher" ]; then
