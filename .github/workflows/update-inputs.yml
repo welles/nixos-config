@@ -35,8 +35,11 @@ jobs:
         run: nix flake update
 
       # Vencord is built from its flake input, and the hash of its pnpm
-      # dependencies changes with its lockfile.
+      # dependencies changes with its lockfile. Only the desktop host uses
+      # it, so a failure here must not hold back the update for all hosts;
+      # a stale hash then fails that host's build below.
       - name: Update Vencord pnpm dependency hash
+        continue-on-error: true
         run: bash .github/scripts/update-vencord-pnpm-hash.sh
 
       - name: Check for changes

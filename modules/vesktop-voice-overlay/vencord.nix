@@ -2,50 +2,53 @@
 # in. Vencord cannot load plugins at runtime, so third-party ("user") plugins
 # only work in a build that includes them.
 #
-# The nixpkgs derivation does the build; only the source, the dependency
-# hash and the plugin differ.
+# The nixpkgs derivation does the build (with its pnpm version and fetcher);
+# only the source, the dependency hash and the plugin differ.
 {
   lib,
   vencord,
-  fetchPnpmDeps,
-  pnpm_12,
   vencordSrc,
   overlaySrc,
-}:
-vencord.overrideAttrs (finalAttrs: _: {
-  version = "${(lib.importJSON "${vencordSrc}/package.json").version}-unstable-${vencordSrc.shortRev}";
-  src = vencordSrc;
+}: let
+  # The dependencies' store path only depends on their name and hash. With
+  # the lockfile's hash in the name, a changed lockfile gets a new path that
+  # is fetched for real and fails on a stale hash, instead of being
+  # substituted from the old one.
+  lockHash = builtins.substring 0 12 (builtins.hashFile "sha256" "${vencordSrc}/pnpm-lock.yaml");
+in
+  vencord.overrideAttrs (finalAttrs: prev: {
+    version = "${(lib.importJSON "${vencordSrc}/package.json").version}-unstable-${vencordSrc.shortRev}";
+    src = vencordSrc;
 
-  # Changes whenever Vencord's pnpm-lock.yaml does. The "Update Flake Inputs"
-  # workflow refreshes it together with the input
-  # (.github/scripts/update-vencord-pnpm-hash.sh).
-  pnpmDeps = fetchPnpmDeps {
-    inherit (finalAttrs) pname src;
-    pnpm = pnpm_12;
-    fetcherVersion = 5;
-    hash = "sha256-/cnY+wj2/oHohUwf7zUHsE4aWI8YdhBNO8jSVuvQH+M=";
-  };
+    # Changes whenever Vencord's pnpm-lock.yaml does. The "Update Flake
+    # Inputs" workflow refreshes it together with the input
+    # (.github/scripts/update-vencord-pnpm-hash.sh). The fetcher already
+    # reads the new src through finalAttrs.
+    pnpmDeps = prev.pnpmDeps.overrideAttrs {
+      name = "${finalAttrs.pname}-pnpm-deps-${lockHash}";
+      outputHash = "sha256-/cnY+wj2/oHohUwf7zUHsE4aWI8YdhBNO8jSVuvQH+M=";
+    };
 
-  # The plugin's own source files, without its tests (as the project's
-  # installer copies them).
-  postPatch = ''
-    plugin=src/userplugins/vesktopVoiceOverlay
-    mkdir -p "$plugin"
-    for file in index.ts native.ts protocol.ts resendCache.ts voiceState.ts; do
-      cp ${overlaySrc}/plugin/src/$file "$plugin/$file"
-    done
-  '';
+    # The plugin's own source files, without its tests (as the project's
+    # installer copies them).
+    postPatch = ''
+      plugin=src/userplugins/vesktopVoiceOverlay
+      mkdir -p "$plugin"
+      for file in index.ts native.ts protocol.ts resendCache.ts voiceState.ts; do
+        cp ${overlaySrc}/plugin/src/$file "$plugin/$file"
+      done
+    '';
 
-  # Shown in Vencord's settings ("Vencord <hash> (Vendicated/Vencord)").
-  env = {
-    VENCORD_REMOTE = "Vendicated/Vencord";
-    VENCORD_HASH = vencordSrc.shortRev;
-  };
+    # Shown in Vencord's settings ("Vencord <hash> (Vendicated/Vencord)").
+    env = {
+      VENCORD_REMOTE = "Vendicated/Vencord";
+      VENCORD_HASH = vencordSrc.shortRev;
+    };
 
-  # Fail the build instead of starting a Vesktop that silently lacks the
-  # plugin, e.g. after Vencord moved the userplugins directory.
-  postInstall = ''
-    grep -q VesktopVoiceOverlay $out/vencordDesktopMain.js
-    grep -q VesktopVoiceOverlay $out/vencordDesktopRenderer.js
-  '';
-})
+    # Fail the build instead of starting a Vesktop that silently lacks the
+    # plugin, e.g. after Vencord moved the userplugins directory.
+    postInstall = ''
+      grep -q VesktopVoiceOverlay $out/vencordDesktopMain.js
+      grep -q VesktopVoiceOverlay $out/vencordDesktopRenderer.js
+    '';
+  })

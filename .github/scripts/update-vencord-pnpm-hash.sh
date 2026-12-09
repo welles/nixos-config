@@ -33,7 +33,7 @@ build_deps() {
 	nix build --impure --no-link --expr "$EXPR" 2>&1
 }
 
-mapfile -t current < <(sed -nE 's/^[[:space:]]*hash = "([^"]+)";$/\1/p' "$FILE")
+mapfile -t current < <(sed -nE 's/^[[:space:]]*outputHash = "([^"]+)";$/\1/p' "$FILE")
 [[ ${#current[@]} -eq 1 ]] ||
 	fail "expected exactly one hash in ${FILE}, found ${#current[@]}"
 
@@ -48,6 +48,6 @@ new=$(sed -nE 's/^[[:space:]]*got:[[:space:]]+(sha256-[A-Za-z0-9+/=]+)$/\1/p' <<
 	fail 'building the Vencord pnpm dependencies failed for another reason than the hash'
 }
 
-sed -i "s|hash = \"${current[0]}\";|hash = \"${new}\";|" "$FILE"
+sed -i "s|outputHash = \"${current[0]}\";|outputHash = \"${new}\";|" "$FILE"
 build_deps >/dev/null || fail "the Vencord pnpm dependencies still do not build with ${new}"
 echo "Vencord pnpm dependency hash: ${current[0]} -> ${new}"
