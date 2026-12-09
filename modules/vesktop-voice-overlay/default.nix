@@ -31,8 +31,26 @@
 
   overlay = pkgs.callPackage ./overlay.nix {src = overlaySrc;};
 in {
+  imports = [../packages/vesktop.nix];
+
   home-manager.sharedModules = [
-    {
+    ({
+      config,
+      lib,
+      ...
+    }: {
+      # A Vencord location chosen in Vesktop's settings (state.json
+      # `vencordDir`) takes precedence over the packaged one, and would keep
+      # Vesktop on an old build after updates.
+      home.activation.vesktopUseSystemVencord = lib.hm.dag.entryAfter ["writeBoundary"] ''
+        state=${lib.escapeShellArg "${config.xdg.configHome}/vesktop/state.json"}
+        if [[ -f $state ]] && ${pkgs.jq}/bin/jq -e 'has("vencordDir")' "$state" >/dev/null; then
+          tmp=$(mktemp "$state.XXXXXX")
+          ${pkgs.jq}/bin/jq 'del(.vencordDir)' "$state" >"$tmp"
+          run mv "$tmp" "$state"
+        fi
+      '';
+
       programs.vesktop = {
         package = pkgs.vesktop.override {inherit vencord;};
         vencord = {
@@ -42,7 +60,7 @@ in {
           settings.plugins.VesktopVoiceOverlay.enabled = true;
         };
       };
-    }
+    })
   ];
 
   systemd.user.services.vesktop-voice-overlay = {
