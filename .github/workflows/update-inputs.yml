@@ -34,6 +34,11 @@ jobs:
       - name: Update flake inputs
         run: nix flake update
 
+      # Vencord is built from its flake input, and the hash of its pnpm
+      # dependencies changes with its lockfile.
+      - name: Update Vencord pnpm dependency hash
+        run: bash .github/scripts/update-vencord-pnpm-hash.sh
+
       - name: Check for changes
         id: check-changes
         run: |
@@ -57,7 +62,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: flake-lock
-          path: flake.lock
+          path: |
+            flake.lock
+            modules/vesktop-voice-overlay/vencord.nix
           retention-days: 1
 
   # Runs in parallel to the host builds and does not gate the commit, so a
@@ -161,8 +168,8 @@ jobs:
         env:
           RUN_SHA: ${{ github.sha }}
         run: |
-          if ! git diff --quiet "$RUN_SHA" HEAD -- flake.nix flake.lock; then
-            echo "::error::flake.nix or flake.lock changed since this run started; run the workflow again."
+          if ! git diff --quiet "$RUN_SHA" HEAD -- flake.nix flake.lock modules/vesktop-voice-overlay/vencord.nix; then
+            echo "::error::flake.nix, flake.lock or vencord.nix changed since this run started; run the workflow again."
             exit 1
           fi
 
@@ -178,6 +185,6 @@ jobs:
           commit_message: "Update flake lock file"
           repo: ${{ github.repository }}
           branch: ${{ github.ref_name }}
-          file_pattern: "flake.lock"
+          file_pattern: "flake.lock modules/vesktop-voice-overlay/vencord.nix"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
