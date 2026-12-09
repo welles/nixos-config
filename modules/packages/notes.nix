@@ -16,10 +16,13 @@
     '';
   };
 in {
-  environment.systemPackages = [notes.notes-desktop notes.tasks-desktop];
-
-  environment.etc."xdg/autostart/notes.desktop" = autostart "Stickies" "notes --background";
-  environment.etc."xdg/autostart/notes-tasks.desktop" = autostart "Aufgaben" "notes-tasks --background";
+  environment = {
+    systemPackages = [notes.notes-desktop notes.tasks-desktop];
+    etc = {
+      "xdg/autostart/notes.desktop" = autostart "Stickies" "notes --background";
+      "xdg/autostart/notes-tasks.desktop" = autostart "Aufgaben" "notes-tasks --background";
+    };
+  };
 
   home-manager.sharedModules = [
     {
