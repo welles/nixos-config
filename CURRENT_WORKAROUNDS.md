@@ -122,6 +122,23 @@ When removing a workaround, delete its entry here in the same commit.
   xorgxrdp accepts gamma requests. Check by deleting the value in the prefix
   and starting `streamfab --in-process-gpu` in an RDP session.
 
+## DVDFab programs: Noto Color Emoji crashes Qt's font fallback
+
+- **Where:** `modules/packages/dvdfab/mk-launcher.nix` (MusicFab, StreamFab)
+- **Added:** 2026-12-11
+- **Problem:** Noto Color Emoji (from NixOS's default fonts) has only colour
+  bitmaps. Wine's outline text metrics for it are incomplete, and Qt 5's
+  Windows font database crashes in `QString::fromWCharArray` reading the
+  family name from them. MusicFab died with an access violation in
+  `Qt5Core.dll` whenever the options were opened, as Qt went through all
+  fonts looking for a fallback.
+- **Workaround:** The launcher sets `FONTCONFIG_FILE` to a file that includes
+  `/etc/fonts/fonts.conf` and rejects `NotoColorEmoji*`, so Wine doesn't see
+  the font.
+- **Remove when:** Wine fills the outline metrics of bitmap-only fonts, or
+  the programs move to a Qt that copes. Check by starting `musicfab` with
+  `FONTCONFIG_FILE` unset and opening the options.
+
 ## MusicFab: blank page after dialogs (cross-process rendering)
 
 - **Where:** `modules/packages/musicfab.nix` (StreamFab doesn't need it)

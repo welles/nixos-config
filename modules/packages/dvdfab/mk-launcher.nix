@@ -20,8 +20,12 @@
 # - XVidMode off: the X server of an xrdp session rejects gamma changes
 #   (XF86VidModeSetGamma: BadValue), and Xlib then kills the whole process
 #   (StreamFab died on start).
+# - Noto Color Emoji hidden from Wine (own fontconfig file): the font has
+#   only colour bitmaps, Wine's outline metrics for it are incomplete, and
+#   Qt crashes reading the family name from them while it looks for a
+#   fallback font (MusicFab: opening the options).
 # - The program's own `args` (MusicFab: --in-process-gpu).
-# The first two are listed in CURRENT_WORKAROUNDS.md.
+# The first three are listed in CURRENT_WORKAROUNDS.md.
 {
   pkgs,
   # Command and prefix directory (~/.local/share/<pname>)
@@ -43,6 +47,18 @@
   # stableFull: the plain build has no PulseAudio/ALSA support
   wine = pkgs.wineWow64Packages.stableFull;
 
+  # Workaround (CURRENT_WORKAROUNDS.md): the system's fonts without Noto
+  # Color Emoji; drop once Wine fills the outline metrics of bitmap-only
+  # fonts or Qt stops reading them
+  fontsConf = pkgs.writeText "${pname}-fonts.conf" ''
+    <?xml version="1.0"?>
+    <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+    <fontconfig>
+      <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+      <selectfont><rejectfont><glob>*/NotoColorEmoji*</glob></rejectfont></selectfont>
+    </fontconfig>
+  '';
+
   installerSha256 = builtins.convertHash {
     inherit (installer) hash;
     toHashFormat = "base16";
@@ -63,6 +79,7 @@
       export WINEDEBUG="''${WINEDEBUG:--all}"
       # winemenubuilder would copy the prefix's shortcuts into the menu
       export WINEDLLOVERRIDES="winemenubuilder.exe=d"
+      export FONTCONFIG_FILE=${fontsConf}
 
       if [ ! -f "$prefix/system.reg" ]; then
         wineboot --init
