@@ -25,8 +25,8 @@
 
   nixosDiff = import ../nixos-tools/nixos-diff.nix {inherit pkgs flake;};
 
-  # As root and without elevation; no nix-output-monitor in the journal
-  nh = action: "${lib.getExe pkgs.nh} os ${action} ${flake} --elevation-strategy none --no-nom -- --refresh";
+  # As root and without elevation; no progress monitor (rom) in the journal
+  nh = action: "${lib.getExe pkgs.nh} os ${action} ${flake} --elevation-strategy none --no-rom -- --refresh";
 
   nixosControl = pkgs.writers.writePython3Bin "nixos-control" {
     flakeIgnore = ["E501"];

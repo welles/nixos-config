@@ -21,8 +21,8 @@ else
 	KEEPALIVE=$!
 fi
 
-# nix-output-monitor only in a terminal; in the journal its redraws are noise.
-[ -t 1 ] || NH_ARGS+=(--no-nom)
+# The progress monitor (rom) only in a terminal; in the journal its redraws are noise.
+[ -t 1 ] || NH_ARGS+=(--no-rom)
 
 WORKDIR=$(mktemp -d)
 trap '[ -n "$KEEPALIVE" ] && kill "$KEEPALIVE" 2>/dev/null; rm -rf "$WORKDIR"' EXIT
