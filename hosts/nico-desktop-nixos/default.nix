@@ -54,6 +54,7 @@
     ../../modules/vesktop-voice-overlay
     ../../modules/home-assistant-api
     ../../modules/removable-media.nix
+    ../../modules/unifi-api
     ../../modules/user-password-plaintext.nix
 
     # Packages
@@ -113,5 +114,6 @@
     passwordConfig = {};
     extraGroups = ["wheel"];
     homeAssistantUrl = "https://homeassistant.welles.app";
+    unifiUrl = "https://unifi";
   };
 }
