@@ -33,6 +33,9 @@ CPU_SAMPLES = "/run/nixos-control/cpu-samples.json"
 CPU_MIN_INTERVAL = 1.0
 # Samples older than this are useless (nobody watched the page)
 CPU_MAX_AGE = 60
+# Samples kept per container, so that callers polling in step (several open
+# pages) still find one old enough
+CPU_SAMPLES_KEPT = 8
 
 
 def run(cmd, timeout=10):
@@ -238,8 +241,11 @@ def memory_usage(cgroup):
 
 def block_io(cgroup):
     """Bytes read and written since the start: [read, written]"""
+    stat = read(f"{cgroup}/io.stat")
+    if stat is None:
+        return None
     total = [0, 0]
-    for line in (read(f"{cgroup}/io.stat") or "").splitlines():
+    for line in stat.splitlines():
         for field in line.split()[1:]:
             key, _, value = field.partition("=")
             if key == "rbytes":
@@ -260,8 +266,11 @@ def network_io(cgroup):
             return None
     except OSError:
         return None
+    dev = read(f"/proc/{pids[0]}/net/dev")
+    if dev is None:
+        return None
     total = [0, 0]
-    for line in (read(f"/proc/{pids[0]}/net/dev") or "").splitlines()[2:]:
+    for line in dev.splitlines()[2:]:
         iface, _, data = line.partition(":")
         fields = data.split()
         if iface.strip() != "lo" and len(fields) >= 9:
@@ -281,22 +290,31 @@ def cpu_samples(cgroups):
     return samples
 
 
-def cpu_percent(cgroups):
-    """CPU usage of each container since the previous status call (or over a
-    short measurement), in percent of one core like docker stats"""
+def load_cpu_samples():
+    """The stored samples: {id: [[monotonic time, usage_usec], ...]}, oldest
+    first; nothing if the file is missing or not in this shape"""
     try:
-        previous = json.loads(read(CPU_SAMPLES) or "{}")
-    except ValueError:
-        previous = {}
+        stored = json.loads(read(CPU_SAMPLES) or "{}")
+        return {cid: [(float(t), int(usage)) for t, usage in samples] for cid, samples in stored.items()}
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
+def cpu_percent(cgroups):
+    """CPU usage of each container since an earlier status call (or over a
+    short measurement), in percent of one core like docker stats"""
+    previous = load_cpu_samples()
     now = time.monotonic()
-    usable = {cid: s for cid, s in previous.items()
-              if CPU_MIN_INTERVAL <= now - s[0] <= CPU_MAX_AGE}
-    if any(cid not in usable for cid in cgroups):
-        # Some containers lack a sample (first call, new container, called again too soon)
-        before = cpu_samples(cgroups)
+    # The newest sample at least CPU_MIN_INTERVAL old
+    before = {}
+    for cid, samples in previous.items():
+        old = [s for s in samples if CPU_MIN_INTERVAL <= now - s[0] <= CPU_MAX_AGE]
+        if old:
+            before[cid] = old[-1]
+    if any(cid not in before for cid in cgroups):
+        # Some containers lack a sample (first call, new container, nobody polled for a while)
+        before = {**cpu_samples(cgroups), **before}
         time.sleep(CPU_MIN_INTERVAL)
-    else:
-        before = usable
     current = cpu_samples(cgroups)
     percent = {}
     for cid, (t, usage) in current.items():
@@ -304,13 +322,15 @@ def cpu_percent(cgroups):
             t0, usage0 = before[cid]
             if t > t0 and usage >= usage0:
                 percent[cid] = round((usage - usage0) / ((t - t0) * 1e6) * 100, 2)
-    # Keep the older samples while they still make a long enough interval
-    keep = {cid: s for cid, s in previous.items() if cid in current and now - s[0] < CPU_MIN_INTERVAL}
+    stored = {}
+    for cid, sample in current.items():
+        samples = [s for s in previous.get(cid, []) if now - s[0] <= CPU_MAX_AGE] + [sample]
+        stored[cid] = samples[-CPU_SAMPLES_KEPT:]
     try:
         os.makedirs(os.path.dirname(CPU_SAMPLES), exist_ok=True)
         tmp = f"{CPU_SAMPLES}.{os.getpid()}"
         with open(tmp, "w") as f:
-            json.dump({**current, **keep}, f)
+            json.dump(stored, f)
         os.replace(tmp, CPU_SAMPLES)
     except OSError:
         pass

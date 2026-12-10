@@ -148,8 +148,9 @@
   .container .name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .container .status { color: var(--text-3); font-size: 12px; white-space: nowrap; }
   .container.group-start { border-top-color: var(--border-strong); }
-  .stack { grid-template-columns: minmax(120px, 170px) 1fr 176px 108px; align-items: start; cursor: pointer; }
-  .stack:hover { background: #1b212b; }
+  .stack { grid-template-columns: minmax(120px, 170px) 1fr 176px 124px; align-items: start; }
+  .stack[role=button] { cursor: pointer; }
+  .stack[role=button]:hover { background: #1b212b; }
   .stack:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .stack .stack-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 2px; }
   .stack .services { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; padding-top: 3px; font-size: 12.5px; color: var(--text-2); }
@@ -931,13 +932,18 @@ function renderStacks(s, card) {
     if (!card.stacksOpen.delete(name)) card.stacksOpen.add(name);
     render(card.target);
   };
+  // Without measurements (older nixos-control) there is nothing to open
+  const measured = stacks.some(x => x.res);
   const rows = stacks.map(({ st, res }) => {
     const [text, kind, transition] = STACK_STATES[st.state] ?? [st.state, "bad"];
-    const open = card.stacksOpen.has(st.name);
+    const open = measured && card.stacksOpen.has(st.name);
     return el("div", {
-      class: `row stack ${kind === "ok" ? "" : "attention"}`, tabindex: "0", role: "button", "aria-expanded": String(open),
-      onclick: e => { if (!e.target.closest(".svc-detail")) toggle(st.name); },
-      onkeydown: e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); toggle(st.name); } },
+      class: `row stack ${kind === "ok" ? "" : "attention"}`, "data-stack": st.name,
+      ...(measured ? {
+        tabindex: "0", role: "button", "aria-expanded": String(open),
+        onclick: e => { if (!e.target.closest(".svc-detail")) toggle(st.name); },
+        onkeydown: e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); toggle(st.name); } },
+      } : {}),
     },
       el("span", { class: "stack-name", title: st.unit }, st.name),
       el("div", { class: "services" }, st.services.map(svc => {
@@ -957,7 +963,7 @@ function renderStacks(s, card) {
 
   // Totals and sorting, only with measurements (older nixos-control: none)
   let tools = null;
-  if (stacks.some(x => x.res)) {
+  if (measured) {
     const cores = s.cpus ?? 1;
     const cpuSum = stacks.reduce((sum, x) => sum + (x.res?.cpu ?? 0), 0);
     const memSum = stacks.reduce((sum, x) => sum + (x.res?.mem ?? 0), 0);
@@ -1064,7 +1070,17 @@ function render(target) {
   const card = cards.get(target.id) ?? createCard(target);
   card.target = target;
   renderHead(target, card);
+  // Rendering replaces the stack rows: keep the focused row focused and the
+  // container tables where they were scrolled to
+  const focused = card.info.contains(document.activeElement) ? document.activeElement.dataset.stack : undefined;
+  const scrolled = new Map([...card.info.querySelectorAll(".row.stack[data-stack] .svc-detail")]
+    .map(table => [table.closest(".row.stack").dataset.stack, table.scrollLeft]));
   card.info.replaceChildren(...renderInfo(target, card));
+  for (const row of card.info.querySelectorAll(".row.stack[data-stack]")) {
+    if (row.dataset.stack === focused) row.focus({ preventScroll: true });
+    const table = row.querySelector(".svc-detail");
+    if (table && scrolled.has(row.dataset.stack)) table.scrollLeft = scrolled.get(row.dataset.stack);
+  }
   card.actions.replaceChildren(...renderActions(target, card));
   card.logBlock.hidden = !target.status;
   if (target.status) renderLog(target, card);
