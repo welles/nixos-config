@@ -248,6 +248,8 @@ def block_io(cgroup):
     for line in stat.splitlines():
         for field in line.split()[1:]:
             key, _, value = field.partition("=")
+            if not value.isdigit():
+                continue
             if key == "rbytes":
                 total[0] += int(value)
             elif key == "wbytes":
@@ -273,7 +275,7 @@ def network_io(cgroup):
     for line in dev.splitlines()[2:]:
         iface, _, data = line.partition(":")
         fields = data.split()
-        if iface.strip() != "lo" and len(fields) >= 9:
+        if iface.strip() != "lo" and len(fields) >= 9 and fields[0].isdigit() and fields[8].isdigit():
             total[0] += int(fields[0])
             total[1] += int(fields[8])
     return total
@@ -311,9 +313,10 @@ def cpu_percent(cgroups):
         old = [s for s in samples if CPU_MIN_INTERVAL <= now - s[0] <= CPU_MAX_AGE]
         if old:
             before[cid] = old[-1]
-    if any(cid not in before for cid in cgroups):
+    first = cpu_samples(cgroups)
+    if any(cid not in before for cid in first):
         # Some containers lack a sample (first call, new container, nobody polled for a while)
-        before = {**cpu_samples(cgroups), **before}
+        before = {**first, **before}
         time.sleep(CPU_MIN_INTERVAL)
     current = cpu_samples(cgroups)
     percent = {}
