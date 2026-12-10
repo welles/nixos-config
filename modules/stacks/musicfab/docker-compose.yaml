@@ -24,7 +24,7 @@ services:
       start_period: 120s
     # MusicFab itself is installed into /config and updates itself there; the
     # image (Wine and the manager, whose database has migrations) is pinned
-    image: ghcr.io/welles/musicfab:sha-64d6c40
+    image: ghcr.io/welles/musicfab:sha-d2a0247
     networks:
       musicfab:
         ipv4_address: 10.10.22.10
