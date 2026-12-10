@@ -13,10 +13,13 @@
 #   - nico-devbox-nixos:          Development desktop VM on the home server (Cinnamon over RDP)
 {
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    # Stable pair: nixpkgs and home-manager must always name the same release
+    # (nixos-YY.MM / release-YY.MM). Bump both together, every May and November
+    # once both branches exist.
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable";
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     home-manager-unstable = {
