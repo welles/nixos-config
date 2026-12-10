@@ -3,7 +3,7 @@
   pkgs,
   ...
 }: let
-  cinnamonEnabled = config.services.xserver.desktopManager.cinnamon.enable;
+  cinnamonEnabled = config.services.desktopManager.cinnamon.enable;
 in {
   imports = [./nerd-fonts-fira-code.nix];
 

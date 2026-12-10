@@ -44,10 +44,8 @@ in {
   # Terminal font
   imports = [./packages/nerd-fonts-fira-code.nix];
 
-  services.xserver = {
-    enable = true;
-    desktopManager.cinnamon.enable = true;
-  };
+  services.xserver.enable = true;
+  services.desktopManager.cinnamon.enable = true;
 
   # cinnamon2d renders with llvmpipe; on an X server with glamor its frames
   # never reach the screen and the session shows only the bare background.
