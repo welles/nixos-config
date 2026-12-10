@@ -67,9 +67,11 @@
 
       export WINEPREFIX="$base/prefix"
       export PROTONPATH="${pkgs.proton-ge-bin.steamcompattool}"
-      # umu database entry for the standalone Rockstar version, so the
-      # Red Dead Redemption 2 protonfixes apply
-      export GAMEID="umu-1174180"
+      # Not the umu database id umu-1174180: umu-run exports its number as
+      # SteamAppId/SteamGameId, and RDR2.exe then takes itself for the Steam
+      # version and fails with "Steam failed to initialize". Its protonfix
+      # only adds -fullscreen -vulkan, which would land on the launcher.
+      export GAMEID="umu-default"
       export STORE="none"
 
       if [ ! -f "$launcher" ]; then
