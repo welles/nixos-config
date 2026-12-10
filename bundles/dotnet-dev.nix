@@ -2,6 +2,6 @@
 {
   imports = [
     ../modules/packages/dotnet-sdk_10.nix
-    ../modules/packages/jetbrains-rider.nix
+    ../modules/packages/rider.nix
   ];
 }

@@ -2,6 +2,6 @@
 {
   imports = [
     ../modules/packages/jdk25.nix
-    ../modules/packages/jetbrains-idea.nix
+    ../modules/packages/intellij-idea.nix
   ];
 }

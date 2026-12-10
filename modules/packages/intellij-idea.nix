@@ -1,5 +1,5 @@
 {pkgs, ...}: {
   imports = [../jetbrains-state.nix];
 
-  environment.systemPackages = [pkgs.jetbrains.idea];
+  environment.systemPackages = [pkgs.intellij-idea];
 }
