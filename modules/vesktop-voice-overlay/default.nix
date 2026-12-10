@@ -34,25 +34,23 @@ in {
   imports = [../packages/vesktop.nix];
 
   home-manager.sharedModules = [
-    ({
-      config,
-      lib,
-      ...
-    }: {
-      # A Vencord location chosen in Vesktop's settings (state.json
-      # `vencordDir`) takes precedence over the packaged one, and would keep
-      # Vesktop on an old build after updates.
-      home.activation.vesktopUseSystemVencord = lib.hm.dag.entryAfter ["writeBoundary"] ''
-        state=${lib.escapeShellArg "${config.xdg.configHome}/vesktop/state.json"}
-        if [[ -f $state ]] && ${pkgs.jq}/bin/jq -e 'has("vencordDir")' "$state" >/dev/null; then
-          tmp=$(mktemp "$state.XXXXXX")
-          ${pkgs.jq}/bin/jq 'del(.vencordDir)' "$state" >"$tmp"
-          run mv "$tmp" "$state"
-        fi
-      '';
-
+    {
       programs.vesktop = {
-        package = pkgs.vesktop.override {inherit vencord;};
+        # Vesktop's own "Vencord location" setting (state.json `vencordDir`)
+        # would take precedence over the packaged Vencord and keep Vesktop on
+        # an old build after updates, so the packaged one always wins.
+        package =
+          (pkgs.vesktop.override {
+            withSystemVencord = true;
+            inherit vencord;
+          }).overrideAttrs (old: {
+            postPatch =
+              (old.postPatch or "")
+              + ''
+                substituteInPlace src/main/vencordFilesDir.ts \
+                  --replace-fail 'State.store.vencordDir || ' ""
+              '';
+          });
         vencord = {
           useSystem = true;
           # Merged into the writable settings file (mutableSettings), so
@@ -60,7 +58,7 @@ in {
           settings.plugins.VesktopVoiceOverlay.enabled = true;
         };
       };
-    })
+    }
   ];
 
   systemd.user.services.vesktop-voice-overlay = {
