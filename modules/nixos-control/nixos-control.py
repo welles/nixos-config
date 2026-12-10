@@ -146,7 +146,17 @@ def memory():
     for line in (read("/proc/meminfo") or "").splitlines():
         key, _, value = line.partition(":")
         info[key] = int(value.split()[0]) * 1024
-    return {"total": info.get("MemTotal"), "available": info.get("MemAvailable")}
+    return {"total": info.get("MemTotal"), "available": info.get("MemAvailable"), "arc": arc_size()}
+
+
+# The ZFS ARC is not part of MemAvailable but shrinks under memory pressure;
+# None on hosts without ZFS
+def arc_size():
+    for line in (read("/proc/spl/kstat/zfs/arcstats") or "").splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0] == "size":
+            return int(fields[2])
+    return None
 
 
 def failed_units():
