@@ -183,7 +183,7 @@
       };
     };
     navidrome = {
-      enabled = true;
+      enabled = false;
       secrets = ["navidrome"];
       proxies = {
         "navidrome.welles.app" = 50030;
