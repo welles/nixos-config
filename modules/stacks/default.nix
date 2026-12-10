@@ -103,7 +103,7 @@
       };
     };
     musicbrainz_picard = {
-      enabled = true;
+      enabled = false;
       secrets = ["musicbrainz_picard"];
       proxies = {};
       backup = {
