@@ -1,0 +1,46 @@
+# Access to the UniFi Network application on the gateway at `unifiUrl`
+# through its local API from every login shell, mainly so Claude Code can
+# inspect and change the network (firewall policies, NAT, DNS records,
+# IPS settings, flows, …) without opening the web UI.
+#
+# Exports `UNIFI_URL`, `UNIFI_API_KEY` and `UNIFI_INSECURE` and installs
+# `unifly`, which reads them: typed commands (`unifly firewall policies
+# list`) for the Integration API, and `unifly api <path>` for raw requests
+# to the session API (`unifly api api/s/default/rest/setting`) or the v2
+# API (`unifly api v2/api/site/default/firewall-policies`). With an API key
+# the session API works over HTTP too; only `events watch` needs a
+# username/password login. `unifly skill` prints its agent guide.
+#
+# The gateway serves a self-signed certificate, hence UNIFI_INSECURE.
+#
+# The API key (Settings → Control Plane → Integrations on the gateway) is
+# the same on every host and lives in this module's secrets.yaml; it is
+# read from the decrypted secret at shell start, so it never ends up in
+# the Nix store.
+{
+  config,
+  lib,
+  pkgs,
+  user,
+  unifiUrl,
+  ...
+}: let
+  apiKey = config.sops.secrets."unifi-api-key".path;
+in {
+  environment.systemPackages = [pkgs.unifly];
+
+  sops.secrets."unifi-api-key" = {
+    sopsFile = ./secrets.yaml;
+    owner = user;
+    mode = "0400";
+  };
+
+  environment.extraInit = ''
+    if [ -r ${apiKey} ]; then
+      UNIFI_URL=${lib.escapeShellArg unifiUrl}
+      UNIFI_API_KEY="$(cat ${apiKey})"
+      UNIFI_INSECURE=true
+      export UNIFI_URL UNIFI_API_KEY UNIFI_INSECURE
+    fi
+  '';
+}
