@@ -11,7 +11,12 @@
 # the session API works over HTTP too; only `events watch` needs a
 # username/password login. `unifly skill` prints its agent guide.
 #
-# The gateway serves a self-signed certificate, hence UNIFI_INSECURE.
+# UniFi OS consoles serve a self-signed certificate by default, hence
+# UNIFI_INSECURE.
+#
+# Nothing is persisted: everything unifly needs comes from the environment,
+# so it never writes a profile to ~/.config/unifly. A username/password
+# profile (for `events watch`) would need that directory persisted.
 #
 # The API key (Settings → Control Plane → Integrations on the gateway) is
 # the same on every host and lives in this module's secrets.yaml; it is
@@ -20,14 +25,13 @@
 {
   config,
   lib,
-  pkgs,
   user,
   unifiUrl,
   ...
 }: let
   apiKey = config.sops.secrets."unifi-api-key".path;
 in {
-  environment.systemPackages = [pkgs.unifly];
+  imports = [../packages/unifly.nix];
 
   sops.secrets."unifi-api-key" = {
     sopsFile = ./secrets.yaml;
