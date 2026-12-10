@@ -18,6 +18,7 @@ jobs:
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       changed: ${{ steps.check-changes.outputs.changed }}
+      vencord: ${{ steps.vencord.outcome }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -37,8 +38,10 @@ jobs:
       # Vencord is built from its flake input, and the hash of its pnpm
       # dependencies changes with its lockfile. Only the desktop host uses
       # it, so a failure here must not hold back the update for all hosts:
-      # the script then keeps Vencord at its committed revision.
+      # the script then keeps Vencord at its committed revision, and the run
+      # is marked as failed at the end (report-vencord).
       - name: Update Vencord pnpm dependency hash
+        id: vencord
         continue-on-error: true
         run: bash .github/scripts/update-vencord-pnpm-hash.sh
 
@@ -191,3 +194,18 @@ jobs:
           file_pattern: "flake.lock modules/vesktop-voice-overlay/vencord.nix"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The Vencord hash step must not stop the update (continue-on-error), but
+  # Vencord staying at an old revision should still fail the run, so GitHub
+  # sends a notification.
+  report-vencord:
+    needs: [update-and-setup, commit-update]
+    if: >-
+      !cancelled()
+      && needs.update-and-setup.outputs.vencord == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report that Vencord was not updated
+        run: |
+          echo "::error::Vencord stays at the committed revision; see the \"Update Vencord pnpm dependency hash\" step of update-and-setup."
+          exit 1
