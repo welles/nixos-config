@@ -148,7 +148,9 @@
   .container .name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .container .status { color: var(--text-3); font-size: 12px; white-space: nowrap; }
   .container.group-start { border-top-color: var(--border-strong); }
-  .stack { grid-template-columns: minmax(120px, 170px) 1fr auto; align-items: start; }
+  .stack { grid-template-columns: minmax(120px, 170px) 1fr 176px 108px; align-items: start; cursor: pointer; }
+  .stack:hover { background: #1b212b; }
+  .stack:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .stack .stack-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-top: 2px; }
   .stack .services { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; padding-top: 3px; font-size: 12.5px; color: var(--text-2); }
   .stack .services span.svc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -156,6 +158,26 @@
   .stack .side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .stack .side .since { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
   .stack.attention { background: #1c2129; }
+  /* resources of a stack: CPU and memory as a share of the whole host */
+  .res { display: flex; flex-direction: column; gap: 5px; padding-top: 3px; font-size: 11.5px; color: var(--text-3); min-width: 0; }
+  .res .meter { display: grid; grid-template-columns: 28px 1fr 62px; align-items: center; gap: 7px; }
+  .res .meter .bar { margin: 0; height: 4px; }
+  .res .meter .v { text-align: right; color: var(--text-2); white-space: nowrap; }
+  .res .meter.cpu .bar > span { background: #8f7dff; }
+  .res .meter .bar.warn > span { background: var(--warn); }
+  .res .meter .bar.bad > span { background: var(--bad); }
+  .res .none { padding-top: 2px; }
+  .svc-detail { grid-column: 1 / -1; margin: 4px 0 2px; border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; font-size: 12px; cursor: default; }
+  .svc-detail table { width: 100%; border-collapse: collapse; }
+  .svc-detail th { text-align: right; font-weight: 550; color: var(--text-3); padding: 6px 10px; background: var(--surface-2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+  .svc-detail td { text-align: right; padding: 6px 10px; border-top: 1px solid var(--border); color: var(--text-2); white-space: nowrap; }
+  .svc-detail th:first-child, .svc-detail td:first-child { text-align: left; }
+  .svc-detail td:first-child { color: var(--text); }
+  .svc-detail td .dot { display: inline-block; margin-right: 7px; vertical-align: 1px; }
+  .docker-tools { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-3); }
+  .docker-tools .totals { display: flex; gap: 14px; flex-wrap: wrap; margin-right: auto; }
+  .docker-tools .totals b { color: var(--text-2); font-weight: 600; }
+  .docker-tools .segmented button { height: 24px; padding: 0 10px; font-size: 12px; }
   .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); } .dot.muted { background: var(--text-3); }
   .chip .spinner { width: 10px; height: 10px; border-width: 1.5px; }
   .alert .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
@@ -236,6 +258,9 @@
     .container .project { display: none; }
     .stack { grid-template-columns: 1fr auto; }
     .stack .services { grid-column: 1 / -1; grid-row: 2; padding-top: 0; }
+    .res { grid-column: 1 / -1; grid-row: 3; flex-direction: row; gap: 14px; }
+    .res .meter { flex: 1; grid-template-columns: 26px 1fr auto; }
+    .svc-detail .wide { display: none; }
     pre.log { height: 280px; }
     .action-groups { flex-direction: column; }
   }
@@ -667,6 +692,9 @@ function createCard(target) {
     logOpen: null,
     lastRun: undefined,
     dockerOpen: null,
+    // Stacks whose containers are shown, order of the stacks
+    stacksOpen: new Set(),
+    stackSort: "name",
   };
   card.tabBar = el("div", { class: "segmented", role: "tablist" });
   for (const [action, label] of Object.entries(ACTION_LABELS)) {
@@ -801,9 +829,10 @@ function otherContainers(s) {
   return (s.docker ?? []).filter(c => !known.has(c.project));
 }
 
-function dockerDetails(card, open, chips, rows) {
+function dockerDetails(card, open, chips, rows, tools = null) {
   const details = el("details", { class: "docker", open: card.dockerOpen ?? open },
     el("summary", {}, el("h3", { class: "section-title", style: "margin: 0" }, icon("box"), "Docker"), chips, el("span", { class: "chevron" }, icon("chevron"))),
+    tools,
     el("div", { class: "rows" }, rows));
   details.querySelector("summary").addEventListener("click", () => { card.dockerOpen = !details.open; });
   return details;
@@ -833,15 +862,83 @@ function renderContainers(docker, card) {
   ], containerRows(docker));
 }
 
+function bytes(n) {
+  if (n === null || n === undefined) return "–";
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GiB`;
+  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MiB`;
+  return `${Math.round(n / 1024)} KiB`;
+}
+
+// CPU in percent of one core, like docker stats and top
+function cpu(percent) {
+  if (percent === null || percent === undefined) return "–";
+  return `${percent < 10 ? percent.toFixed(1) : Math.round(percent)} %`;
+}
+
+// Sum of the stack's measured containers: {cpu, mem}, null if none was measured;
+// cpu is null until the first CPU measurement
+function stackResources(st) {
+  const measured = st.services.filter(v => v.mem !== null && v.mem !== undefined);
+  if (!measured.length) return null;
+  const withCpu = measured.filter(v => v.cpu !== null && v.cpu !== undefined);
+  return {
+    cpu: withCpu.length ? withCpu.reduce((sum, v) => sum + v.cpu, 0) : null,
+    mem: measured.reduce((sum, v) => sum + v.mem, 0),
+  };
+}
+
+function meter(cls, label, percent, value, title) {
+  // Never invisible while something is used
+  const kind = percent >= 80 ? "bad" : percent >= 50 ? "warn" : "";
+  return el("div", { class: `meter ${cls}`, title }, el("span", {}, label), bar(percent > 0 ? Math.max(percent, 2) : 0, kind), el("span", { class: "v" }, value));
+}
+
+function stackMeters(res, s) {
+  if (!res) return el("div", { class: "res" }, el("span", { class: "none" }, "–"));
+  const cores = s.cpus ?? 1, total = s.memory.total;
+  return el("div", { class: "res" },
+    meter("cpu", "CPU", res.cpu === null ? 0 : res.cpu / cores, res.cpu === null ? "misst …" : cpu(res.cpu),
+      res.cpu === null ? "Wird beim nächsten Abruf gemessen" : `${cpu(res.cpu)} von ${cores * 100} % (${cores} Kerne)`),
+    meter("mem", "RAM", total ? res.mem / total * 100 : 0, bytes(res.mem),
+      total ? `${bytes(res.mem)} von ${bytes(total)} (${(res.mem / total * 100).toFixed(1)} %)` : bytes(res.mem)));
+}
+
+// CPU, memory, network and disk of each container of a stack
+function serviceTable(st) {
+  const pair = v => v ? `${bytes(v[0])} / ${bytes(v[1])}` : "–";
+  return el("div", { class: "svc-detail" }, el("table", {},
+    el("tr", {}, el("th", {}, "Container"), el("th", {}, "CPU"), el("th", {}, "RAM"), el("th", {}, "Limit"),
+      el("th", { class: "wide", title: "Empfangen / gesendet seit dem Start" }, "Netz ↓/↑"),
+      el("th", { class: "wide", title: "Gelesen / geschrieben seit dem Start" }, "Disk R/W")),
+    st.services.map(v => {
+      const [, kind] = SERVICE_STATES[v.state] ?? ["", "bad"];
+      return el("tr", {},
+        el("td", {}, el("span", { class: `dot ${kind}` }), v.container),
+        el("td", {}, cpu(v.cpu)), el("td", {}, bytes(v.mem)), el("td", {}, v.memLimit ? bytes(v.memLimit) : "–"),
+        el("td", { class: "wide" }, pair(v.net)), el("td", { class: "wide" }, pair(v.block)));
+    })));
+}
+
 // The stacks the configuration expects, also while Docker does not show them
 function renderStacks(s, card) {
   const count = kind => s.stacks.filter(st => (STACK_STATES[st.state] ?? ["", "bad"])[1] === kind && !STACK_STATES[st.state]?.[2]).length;
   const moving = s.stacks.filter(st => STACK_STATES[st.state]?.[2]).length;
   const running = count("ok"), broken = count("bad"), unknown = count("muted");
   const others = otherContainers(s);
-  const rows = s.stacks.map(st => {
+  const stacks = s.stacks.map(st => ({ st, res: stackResources(st) }));
+  if (card.stackSort !== "name") stacks.sort((a, b) => (b.res?.[card.stackSort] ?? -1) - (a.res?.[card.stackSort] ?? -1));
+  const toggle = name => {
+    if (!card.stacksOpen.delete(name)) card.stacksOpen.add(name);
+    render(card.target);
+  };
+  const rows = stacks.map(({ st, res }) => {
     const [text, kind, transition] = STACK_STATES[st.state] ?? [st.state, "bad"];
-    return el("div", { class: `row stack ${kind === "ok" ? "" : "attention"}` },
+    const open = card.stacksOpen.has(st.name);
+    return el("div", {
+      class: `row stack ${kind === "ok" ? "" : "attention"}`, tabindex: "0", role: "button", "aria-expanded": String(open),
+      onclick: e => { if (!e.target.closest(".svc-detail")) toggle(st.name); },
+      onkeydown: e => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); toggle(st.name); } },
+    },
       el("span", { class: "stack-name", title: st.unit }, st.name),
       el("div", { class: "services" }, st.services.map(svc => {
         let [svcText, svcKind] = SERVICE_STATES[svc.state] ?? [svc.state, "bad"];
@@ -850,18 +947,35 @@ function renderStacks(s, card) {
         return el("span", { class: "svc", title: svc.status ?? "kein Container" }, el("span", { class: `dot ${svcKind}` }), svc.container,
           svcText ? el("span", { class: "svc-state" }, svcText) : null);
       })),
+      stackMeters(res, s),
       el("div", { class: "side" },
         el("span", { class: `chip small ${kind}` }, transition ? el("span", { class: "spinner" }) : el("span", { class: "dot" }), text),
-        kind !== "ok" && st.since ? el("span", { class: "since" }, `seit ${ago(st.since).replace("vor ", "")}`) : null));
+        kind !== "ok" && st.since ? el("span", { class: "since" }, `seit ${ago(st.since).replace("vor ", "")}`) : null),
+      open ? serviceTable(st) : null);
   });
   if (others.length) rows.push(el("div", { class: "row", style: "padding: 8px 14px 6px; font-size: 12px; color: var(--text-3)" }, "Weitere Container (nicht in der Konfiguration)"), containerRows(others));
+
+  // Totals and sorting, only with measurements (older nixos-control: none)
+  let tools = null;
+  if (stacks.some(x => x.res)) {
+    const cores = s.cpus ?? 1;
+    const cpuSum = stacks.reduce((sum, x) => sum + (x.res?.cpu ?? 0), 0);
+    const memSum = stacks.reduce((sum, x) => sum + (x.res?.mem ?? 0), 0);
+    const sort = el("div", { class: "segmented" }, [["name", "Name"], ["cpu", "CPU"], ["mem", "RAM"]].map(([key, label]) =>
+      el("button", { type: "button", class: card.stackSort === key ? "active" : "", onclick: () => { card.stackSort = key; render(card.target); } }, label)));
+    tools = el("div", { class: "docker-tools" },
+      el("div", { class: "totals" },
+        el("span", {}, "Alle Stacks: CPU ", el("b", {}, cpu(cpuSum)), ` von ${cores * 100} %`),
+        el("span", {}, "RAM ", el("b", {}, bytes(memSum)), ` von ${bytes(s.memory.total)}`)),
+      el("span", {}, "Sortieren"), sort);
+  }
   return dockerDetails(card, broken + moving > 0, [
     chip(`${running} ${running === 1 ? "Stack läuft" : "Stacks laufen"}`, "ok"),
     moving ? el("span", { class: "chip warn" }, el("span", { class: "spinner" }), `${moving} ${moving === 1 ? "startet" : "starten"}`) : null,
     broken ? chip(`${broken} gestört`, "bad") : null,
     unknown ? chip(`${unknown} unbekannt`) : null,
     others.length ? chip(`${others.length} weitere`, "", true) : null,
-  ], rows);
+  ], rows, tools);
 }
 
 function actionButton(iconName, label, onclick, { kind = "", disabled = false, title = null, state = null } = {}) {

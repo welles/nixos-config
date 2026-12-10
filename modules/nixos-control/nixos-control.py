@@ -25,6 +25,14 @@ LOG_LIMIT = 2000
 STACKS = "/etc/docker-compose/stacks.json"
 # A stack whose unit runs for less than this still starts (pulls images)
 STACK_START_GRACE = 15 * 60
+# Containers' cgroups (cgroup v2): systemd driver, cgroupfs driver
+CGROUP_PATHS = ("/sys/fs/cgroup/system.slice/docker-{}.scope", "/sys/fs/cgroup/docker/{}")
+# CPU time of the containers at the previous status call, to compute CPU usage
+CPU_SAMPLES = "/run/nixos-control/cpu-samples.json"
+# Shortest interval for a CPU measurement; without a usable sample measure that long
+CPU_MIN_INTERVAL = 1.0
+# Samples older than this are useless (nobody watched the page)
+CPU_MAX_AGE = 60
 
 
 def run(cmd, timeout=10):
@@ -183,15 +191,151 @@ def zfs_pools():
 def docker_containers():
     if not os.path.exists("/var/run/docker.sock"):
         return None
-    fmt = '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.service"}}\t{{.Names}}\t{{.State}}\t{{.Status}}'
-    out = run(["docker", "ps", "-a", "--format", fmt])
+    fmt = '{{.ID}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.service"}}\t{{.Names}}\t{{.State}}\t{{.Status}}'
+    out = run(["docker", "ps", "-a", "--no-trunc", "--format", fmt])
     if out is None:
         return None
     containers = []
     for line in out.splitlines():
-        project, service, name, state, status = line.split("\t")
-        containers.append({"project": project or None, "service": service or None, "name": name, "state": state, "status": status})
+        cid, project, service, name, state, status = line.split("\t")
+        containers.append({"id": cid, "project": project or None, "service": service or None, "name": name, "state": state, "status": status})
+    add_resources(containers)
     return sorted(containers, key=lambda c: (c["project"] or "", c["name"]))
+
+
+def cgroup_dir(cid):
+    for pattern in CGROUP_PATHS:
+        path = pattern.format(cid)
+        if os.path.isdir(path):
+            return path
+    return None
+
+
+def kv_file(path):
+    """cpu.stat, memory.stat: "key value" per line"""
+    fields = {}
+    for line in (read(path) or "").splitlines():
+        key, _, value = line.partition(" ")
+        if value.isdigit():
+            fields[key] = int(value)
+    return fields
+
+
+def cpu_usage(cgroup):
+    """CPU time of the cgroup in microseconds"""
+    return kv_file(f"{cgroup}/cpu.stat").get("usage_usec")
+
+
+def memory_usage(cgroup):
+    """Memory as docker stats counts it: without the inactive page cache"""
+    current = read(f"{cgroup}/memory.current")
+    if current is None or not current.isdigit():
+        return None, None
+    inactive = kv_file(f"{cgroup}/memory.stat").get("inactive_file", 0)
+    limit = read(f"{cgroup}/memory.max")
+    return max(0, int(current) - inactive), int(limit) if limit and limit.isdigit() else None
+
+
+def block_io(cgroup):
+    """Bytes read and written since the start: [read, written]"""
+    total = [0, 0]
+    for line in (read(f"{cgroup}/io.stat") or "").splitlines():
+        for field in line.split()[1:]:
+            key, _, value = field.partition("=")
+            if key == "rbytes":
+                total[0] += int(value)
+            elif key == "wbytes":
+                total[1] += int(value)
+    return total
+
+
+def network_io(cgroup):
+    """Bytes received and sent since the start of the container's network
+    namespace: [received, sent], None for containers in the host's network"""
+    pids = (read(f"{cgroup}/cgroup.procs") or "").split()
+    if not pids:
+        return None
+    try:
+        if os.readlink(f"/proc/{pids[0]}/ns/net") == os.readlink("/proc/1/ns/net"):
+            return None
+    except OSError:
+        return None
+    total = [0, 0]
+    for line in (read(f"/proc/{pids[0]}/net/dev") or "").splitlines()[2:]:
+        iface, _, data = line.partition(":")
+        fields = data.split()
+        if iface.strip() != "lo" and len(fields) >= 9:
+            total[0] += int(fields[0])
+            total[1] += int(fields[8])
+    return total
+
+
+def cpu_samples(cgroups):
+    """CPU time of each container now: {id: [monotonic time, usage_usec]}"""
+    now = time.monotonic()
+    samples = {}
+    for cid, cgroup in cgroups.items():
+        usage = cpu_usage(cgroup)
+        if usage is not None:
+            samples[cid] = [now, usage]
+    return samples
+
+
+def cpu_percent(cgroups):
+    """CPU usage of each container since the previous status call (or over a
+    short measurement), in percent of one core like docker stats"""
+    try:
+        previous = json.loads(read(CPU_SAMPLES) or "{}")
+    except ValueError:
+        previous = {}
+    now = time.monotonic()
+    usable = {cid: s for cid, s in previous.items()
+              if CPU_MIN_INTERVAL <= now - s[0] <= CPU_MAX_AGE}
+    if any(cid not in usable for cid in cgroups):
+        # Some containers lack a sample (first call, new container, called again too soon)
+        before = cpu_samples(cgroups)
+        time.sleep(CPU_MIN_INTERVAL)
+    else:
+        before = usable
+    current = cpu_samples(cgroups)
+    percent = {}
+    for cid, (t, usage) in current.items():
+        if cid in before:
+            t0, usage0 = before[cid]
+            if t > t0 and usage >= usage0:
+                percent[cid] = round((usage - usage0) / ((t - t0) * 1e6) * 100, 2)
+    # Keep the older samples while they still make a long enough interval
+    keep = {cid: s for cid, s in previous.items() if cid in current and now - s[0] < CPU_MIN_INTERVAL}
+    try:
+        os.makedirs(os.path.dirname(CPU_SAMPLES), exist_ok=True)
+        tmp = f"{CPU_SAMPLES}.{os.getpid()}"
+        with open(tmp, "w") as f:
+            json.dump({**current, **keep}, f)
+        os.replace(tmp, CPU_SAMPLES)
+    except OSError:
+        pass
+    return percent
+
+
+def add_resources(containers):
+    """CPU, memory, network and disk of the running containers, read from
+    their cgroups; null where unknown"""
+    cgroups = {}
+    for c in containers:
+        c.update({"cpu": None, "mem": None, "memLimit": None, "net": None, "block": None})
+        if c["state"] in ("running", "restarting", "paused"):
+            cgroup = cgroup_dir(c["id"])
+            if cgroup:
+                cgroups[c["id"]] = cgroup
+    percent = cpu_percent(cgroups) if cgroups else {}
+    for c in containers:
+        cgroup = cgroups.get(c["id"])
+        if not cgroup:
+            continue
+        c["mem"], c["memLimit"] = memory_usage(cgroup)
+        c["cpu"] = percent.get(c["id"])
+        c["block"] = block_io(cgroup)
+        c["net"] = network_io(cgroup)
 
 
 def unit_props(units, props):
@@ -251,6 +395,7 @@ def stacks(containers):
                 "container": container["name"] if container else svc["container"] or svc["service"],
                 "state": service_state(container, svc["oneshot"]),
                 "status": container["status"] if container else None,
+                **{key: container[key] if container else None for key in ("cpu", "mem", "memLimit", "net", "block")},
             })
         states = {s["state"] for s in services}
         recent = since is not None and time.time() - since < STACK_START_GRACE
@@ -309,6 +454,7 @@ def status():
         "time": int(time.time()),
         "uptime": uptime(),
         "load": [float(x) for x in (read("/proc/loadavg") or "0 0 0").split()[:3]],
+        "cpus": os.cpu_count(),
         "memory": memory(),
         "nixos": nixos(),
         "failedUnits": failed_units(),
