@@ -6,6 +6,7 @@
 # only the source, the dependency hash and the plugin differ.
 {
   lib,
+  path,
   vencord,
   vencordSrc,
   overlaySrc,
@@ -20,14 +21,16 @@ vencord.overrideAttrs (finalAttrs: prev: {
   # the new src through finalAttrs.
   pnpmDeps = prev.pnpmDeps.overrideAttrs (deps: {
     # The dependencies' store path only depends on their name and hash. With
-    # everything that shapes their content in the name, a change gets a new
-    # path that is fetched for real and fails on a stale hash, instead of
-    # being substituted from the old one.
+    # the lockfile, pnpm and nixpkgs' fetcher in the name, a change to any of
+    # them gets a new path that is fetched for real and fails on a stale
+    # hash, instead of being substituted from the old one.
     name = let
       inputs = [
         (builtins.hashFile "sha256" "${vencordSrc}/pnpm-lock.yaml")
         (toString deps.fetcherVersion)
         deps.pnpm.version
+        # nixpkgs' fetcher itself, e.g. how it dumps the pnpm store
+        (builtins.hashFile "sha256" (path + "/pkgs/build-support/node/fetch-pnpm-deps/default.nix"))
       ];
     in "${finalAttrs.pname}-pnpm-deps-${builtins.substring 0 12 (builtins.hashString "sha256" (lib.concatStringsSep ":" inputs))}";
     outputHash = "sha256-/cnY+wj2/oHohUwf7zUHsE4aWI8YdhBNO8jSVuvQH+M=";

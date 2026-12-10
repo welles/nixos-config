@@ -58,18 +58,25 @@ in {
           settings.plugins.VesktopVoiceOverlay.enabled = true;
         };
       };
+
+      # A Home Manager unit, so `nixos-rebuild switch` restarts it when the
+      # overlay changes (systemd.user.startServices).
+      systemd.user.services.vesktop-voice-overlay = {
+        Unit = {
+          Description = "Discord voice overlay for Vesktop";
+          PartOf = ["graphical-session.target"];
+          After = ["graphical-session.target"];
+          # It needs a Wayland compositor with layer-shell; without one it
+          # would only crash-loop.
+          ConditionEnvironment = "WAYLAND_DISPLAY";
+        };
+        Service = {
+          ExecStart = "${overlay}/bin/vesktop-voice-overlay";
+          Restart = "always";
+          RestartSec = 2;
+        };
+        Install.WantedBy = ["graphical-session.target"];
+      };
     }
   ];
-
-  systemd.user.services.vesktop-voice-overlay = {
-    description = "Discord voice overlay for Vesktop";
-    partOf = ["graphical-session.target"];
-    wantedBy = ["graphical-session.target"];
-    after = ["graphical-session.target"];
-    serviceConfig = {
-      ExecStart = "${overlay}/bin/vesktop-voice-overlay";
-      Restart = "always";
-      RestartSec = 2;
-    };
-  };
 }
