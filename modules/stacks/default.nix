@@ -283,7 +283,7 @@
       };
     };
     windmill = {
-      enabled = true;
+      enabled = false;
       secrets = ["windmill"];
       proxies = {
         "windmill.welles.app" = 50150;
