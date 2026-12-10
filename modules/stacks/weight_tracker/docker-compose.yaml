@@ -35,7 +35,7 @@ services:
     # Pinned to the image of a commit on main (tags: sha-<short sha>), which
     # brings the Android app of the same commit; moved after every green CI
     # run of the app by .github/workflows/update-weight-tracker.yml
-    image: ghcr.io/welles/weight-tracker:sha-088649c
+    image: ghcr.io/welles/weight-tracker:sha-c0b107c
     networks:
       weight_tracker:
         ipv4_address: 10.10.26.10
