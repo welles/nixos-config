@@ -29,6 +29,8 @@ other host in this flake.
   locked 1Password blocks pushes until it is unlocked.
 - Playwright MCP for Claude Code, a VS Code tunnel named
   `nico-devbox-nixos`.
+- Claude Remote Manager at `https://claude.welles.app`: web GUI for Claude
+  Code and Codex sessions, which run here as `nico` (see below).
 - Impermanence: the ZFS root dataset is rolled back on every boot, only
   `/persist` survives.
 - The server's media datasets are mounted under `/mnt/tank` over virtiofs
@@ -80,9 +82,16 @@ shut down, rebooted or forced off there.
 
 ## Claude Remote Manager
 
-[Claude Remote Manager](https://github.com/welles/claude-remote-manager) no
-longer runs here: it is the Docker Compose stack `claude_remote_manager` on
-the home server (`modules/stacks/`). Its old data in
-`/persist/var/lib/claude-remote-manager` and
-`/persist/var/lib/claude-remote-manager-owner` is no longer used and can be
-deleted.
+[Claude Remote Manager](https://github.com/welles/claude-remote-manager)
+runs here again (`modules/claude-remote-manager.nix`), at
+`https://claude.welles.app` through this machine's Cloudflare Tunnel: a web
+GUI for Claude Code and Codex sessions that run as `nico` without any
+restriction, like in a terminal (sudo, SSH, Docker, `gh`, `az`). The app
+works on GitHub with `nico`'s `gh` login (no GitHub App). Its data is
+`/var/lib/claude-remote-manager` (persisted); the instructions the sessions
+get about this machine are `claude-remote-manager.md`.
+
+Once after the first switch, as `nico`: `gh auth login --insecure-storage`
+(the service cannot reach a token in the desktop keyring) and
+`gh auth refresh -s workflow`, then log in to Claude (`claude`, `/login`)
+if `~/.claude` has no login yet.

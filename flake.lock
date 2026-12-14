@@ -1,5 +1,23 @@
 {
   "nodes": {
+    "claude-remote-manager": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1797281808,
+        "narHash": "sha256-cnvqJo6m4Z3Qxr6kNMVsy7FWKJmS90j/9XS/YT00f5M=",
+        "owner": "welles",
+        "repo": "claude-remote-manager",
+        "rev": "1a2f2ed8d49f276ebc6337e8441b20700df16082",
+        "type": "github"
+      },
+      "original": {
+        "owner": "welles",
+        "repo": "claude-remote-manager",
+        "type": "github"
+      }
+    },
     "discord-voice-overlay": {
       "flake": false,
       "locked": {
@@ -141,16 +159,16 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1797089183,
-        "narHash": "sha256-8pBgmprtVWV3hA7J31K7NwHl9W8G9B27mjrBEAHa/yM=",
-        "owner": "nixos",
+        "lastModified": 1794552581,
+        "narHash": "sha256-qXFIqA6FCcx7XeDzw0ZNlkDT9UiCzrNDwK8RuU8RcHM=",
+        "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "ff8c1669a92f2e940794464130164ea73ed8c9a6",
+        "rev": "f1e5c356f35d07e7b71a6b5e6c9338e0b029e0c0",
         "type": "github"
       },
       "original": {
-        "owner": "nixos",
-        "ref": "nixos-26.11",
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -173,6 +191,22 @@
     },
     "nixpkgs_2": {
       "locked": {
+        "lastModified": 1797089183,
+        "narHash": "sha256-8pBgmprtVWV3hA7J31K7NwHl9W8G9B27mjrBEAHa/yM=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "ff8c1669a92f2e940794464130164ea73ed8c9a6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "nixos-26.11",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_3": {
+      "locked": {
         "lastModified": 1795085501,
         "narHash": "sha256-S5keGWzaKpuXo9MNoIC2FfTIuTyTnx8P4NhYJMEsTLI=",
         "owner": "NixOS",
@@ -189,7 +223,7 @@
     },
     "notes": {
       "inputs": {
-        "nixpkgs": "nixpkgs_2"
+        "nixpkgs": "nixpkgs_3"
       },
       "locked": {
         "lastModified": 1797286321,
@@ -230,13 +264,14 @@
     },
     "root": {
       "inputs": {
+        "claude-remote-manager": "claude-remote-manager",
         "discord-voice-overlay": "discord-voice-overlay",
         "disko": "disko",
         "home-manager": "home-manager",
         "home-manager-unstable": "home-manager-unstable",
         "impermanence": "impermanence",
         "nixos-wsl": "nixos-wsl",
-        "nixpkgs": "nixpkgs",
+        "nixpkgs": "nixpkgs_2",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "notes": "notes",
         "plasma-manager-unstable": "plasma-manager-unstable",
