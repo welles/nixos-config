@@ -64,6 +64,7 @@
     ../../modules/packages/kubernetes-helm.nix
     ../../modules/packages/kubeseal.nix
     ../../modules/packages/microsoft-edge.nix
+    ../../modules/packages/notes.nix
     ../../modules/packages/nuke.nix
     ../../modules/packages/openssl.nix
     ../../modules/packages/perl.nix
