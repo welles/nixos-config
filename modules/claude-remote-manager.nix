@@ -12,14 +12,10 @@
 #
 # `claudeRemoteManager` holds the host's values: `hostName` (the app's public
 # host name), the Cloudflare Access `accessTeamDomain` and `accessAudience`,
-# `ntfyTopic` on the ntfy server `ntfyUrl`, the optional `githubTrustedBots`
-# (reviewer bots whose reviews start autofix runs) and `instructions`
+# the optional `githubTrustedBots` (reviewer bots whose reviews start autofix
+# runs) and `instructions`
 # (Markdown appended to the sessions' instructions: what the machine and its
 # network are).
-#
-# Secret (root-only; the service gets it as a systemd credential), in the
-# host's sops file: claude-remote-manager/ntfy-token (an ntfy token allowed
-# to publish to the topic).
 #
 # Once after the first switch, as `user`: `gh auth login --insecure-storage`
 # (the app reads the token with `gh auth token`; a token in the desktop
@@ -35,7 +31,6 @@
 # mirrors and session clones) as one persisted directory, so clones keep
 # hardlinking the mirrors' objects.
 {
-  config,
   lib,
   pkgs,
   inputs,
@@ -43,7 +38,6 @@
   userDescription,
   userEmail,
   persistRoot,
-  ntfyUrl,
   claudeRemoteManager,
   ...
 }: let
@@ -72,11 +66,6 @@ in {
       email = userEmail;
     };
     github.trustedBots = cfg.githubTrustedBots or [];
-    ntfy = {
-      url = ntfyUrl;
-      topic = cfg.ntfyTopic;
-      tokenFile = config.sops.secrets."claude-remote-manager/ntfy-token".path;
-    };
 
     extraInstructions = cfg.instructions;
   };
@@ -93,8 +82,6 @@ in {
       };
     }
   ];
-
-  sops.secrets."claude-remote-manager/ntfy-token".restartUnits = ["claude-remote-manager.service"];
 
   environment.persistence = lib.mkIf (persistRoot != null) {
     ${persistRoot}.directories = [dataDir];

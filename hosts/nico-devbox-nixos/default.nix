@@ -99,14 +99,12 @@
     ];
     extraGroups = ["wheel"];
     homeAssistantUrl = "https://homeassistant.welles.app";
-    ntfyUrl = "https://ntfy.welles.app";
     claudeRemoteManager = {
       hostName = "claude.welles.app";
       # cloudflare/apps.tf: team_name, and the app's audience tag
       # (`./tofu.sh output access_audiences`).
       accessTeamDomain = "nicowelles.cloudflareaccess.com";
       accessAudience = "fa22da04b3e7c6c5ba0a0529d443a722d0570e5561daa2ff43839d82432be1f3";
-      ntfyTopic = "claude-remote-manager";
       # The Claude reviewer of claude-review.yml: its reviews start autofix
       # runs and its approvals count for the ready-to-merge message.
       githubTrustedBots = ["welles-claude-reviewer[bot]"];
