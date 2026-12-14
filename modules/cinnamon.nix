@@ -1,9 +1,8 @@
 # Cinnamon Desktop over RDP
 #
 # Cinnamon on X11, for hosts used over RDP (xrdp only starts X11 sessions,
-# which Plasma dropped with 6.8). Sets `xrdpSession` for xrdp.nix: the
-# software-rendering variant of Cinnamon (cinnamon2d), or the GPU variant on
-# hosts whose xrdp X server runs glamor (`xrdpGlamor`, xrdp-glamor.nix).
+# which Plasma dropped with 6.8). Sets `xrdpSession` for xrdp.nix, with
+# software rendering on hosts whose xrdp X server lacks glamor.
 # xrdp's X server takes the keyboard layout from the RDP client instead of
 # services.xserver.xkb (keyboard.nix), so the session sets it again before
 # Cinnamon starts.
@@ -47,18 +46,13 @@ in {
   services.xserver.enable = true;
   services.desktopManager.cinnamon.enable = true;
 
-  # cinnamon2d renders with llvmpipe; on an X server with glamor its frames
-  # never reach the screen and the session shows only the bare background.
-  # So hosts with xrdp-glamor.nix (which sets `xrdpGlamor`) get the GPU
-  # variant.
+  # The regular X11 session also supports software rendering. Only force it
+  # on hosts without xrdp-glamor.nix.
   _module.args.xrdpGlamor = lib.mkDefault false;
   _module.args.xrdpSession = "${pkgs.writeShellScript "xrdp-cinnamon-session" ''
     ${lib.getExe pkgs.setxkbmap} ${config.services.xserver.xkb.layout}
-    exec ${pkgs.cinnamon}/bin/cinnamon-session-${
-      if xrdpGlamor
-      then "cinnamon"
-      else "cinnamon2d"
-    }
+    ${lib.optionalString (!xrdpGlamor) "export LIBGL_ALWAYS_SOFTWARE=1"}
+    exec ${pkgs.cinnamon}/bin/cinnamon-session-cinnamon
   ''}";
 
   # Dark mode with Mint-Y in orange: GTK applications, window borders, the
