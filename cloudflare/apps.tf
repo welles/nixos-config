@@ -53,21 +53,20 @@ locals {
       disable_chunked_encoding = null
       bypass_paths             = []
     }
-    # Claude Remote Manager, the stack claude_remote_manager on the home
-    # server (modules/stacks/), on its loopback port. A long session, as the
-    # installed web app would otherwise end up at the login page every day;
-    # hence its own policy, since a policy's session duration overrides the
-    # application's. The GitHub App's webhook deliveries carry no login and
-    # are authenticated by the app through their signature.
+    # Claude Remote Manager, the NixOS service of nico-devbox-nixos
+    # (modules/claude-remote-manager.nix), on its loopback port, through the
+    # devbox's tunnel. A long session, as the installed web app would
+    # otherwise end up at the login page every day; hence its own policy,
+    # since a policy's session duration overrides the application's.
     claude-remote-manager = {
       hostname                 = "claude.welles.app"
       zone                     = "welles.app"
-      tunnel                   = "schokoladenelch"
-      service                  = "http://localhost:50230"
+      tunnel                   = "devbox"
+      service                  = "http://localhost:8080"
       session_duration         = "720h"
       policies                 = ["google_email_long_session"]
       disable_chunked_encoding = null
-      bypass_paths             = ["/api/github/webhook"]
+      bypass_paths             = []
     }
     # Notes, the stack notes on the home server (modules/stacks/), on its
     # loopback port. The browser logs in with Google (long session, as for
@@ -334,8 +333,8 @@ resource "cloudflare_zero_trust_access_application" "bypass" {
 }
 
 # The Application Audience (AUD) tag of every app, for apps that check the
-# Access token themselves (e.g. CF_ACCESS_AUD of the stack
-# claude_remote_manager): ./tofu.sh output access_audiences
+# Access token themselves (e.g. claudeRemoteManager.accessAudience of
+# hosts/nico-devbox-nixos): ./tofu.sh output access_audiences
 output "access_audiences" {
   value = {
     for key, app in cloudflare_zero_trust_access_application.app : key => app.aud

@@ -9,7 +9,7 @@ name: Update Fab Containers
 # flake.lock is not touched and no host build is needed: only the tags in the
 # compose files change.
 #
-# Unlike the music_manager and claude_remote_manager workflows, this one doesn't
+# Unlike the music_manager workflow, this one doesn't
 # check that `rev` is newer than the current tag: welles/fab-containers is
 # private, and this repository's token can't compare its commits. Out-of-order
 # runs are unlikely, as the app's CI cancels an older build on main when a newer
