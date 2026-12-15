@@ -4,11 +4,16 @@
 # provides the virtual hardware; each guest's system and data live on its
 # own disk and are deployed separately. Per guest (`libvirtVms.<name>`:
 # uuid, macAddress, memoryGiB, vcpus, diskSize, virtiofsShares,
-# virglRenderNode):
+# virglRenderNode, optional swapSize):
 #
 #   - Disk: sparse zvol <pool>/vms/<name> (volmode=dev, so the host never
 #     scans the guest's partitions or ZFS pool), handed to the guest as
 #     virtio disk with serial <name>
+#   - Swap disk: with `swapSize` set (e.g. "16G"), a second sparse zvol
+#     <pool>/vms/<name>-swap as virtio disk with serial "swap", which the
+#     guest uses as swap (libvirt-guest-swap-disk.nix). A separate disk
+#     because swap cannot live on the guest's own ZFS pool, and growing the
+#     guest's swap partition would mean repartitioning its disk.
 #   - Storage: `virtiofsShares` maps virtiofs tags to host directories,
 #     passed through with permissions 1:1 (the guest mounts them, see
 #     virtiofs-mounts.nix). virtiofs needs the guest's memory to be
@@ -47,6 +52,8 @@
 }: let
   installerIso = "/var/lib/libvirt/images/nixos-installer.iso";
   virsh = "${config.virtualisation.libvirtd.package}/bin/virsh";
+
+  swapSize = vm: vm.swapSize or null;
 
   virglVms = lib.filterAttrs (_: vm: vm.virglRenderNode != null) libvirtVms;
 
@@ -97,6 +104,14 @@
             <serial>${name}</serial>
             <boot order='1'/>
           </disk>
+        ${lib.optionalString (swapSize vm != null) ''
+        <disk type='block' device='disk'>
+          <driver name='qemu' type='raw' cache='none' io='native' discard='unmap'/>
+          <source dev='/dev/zvol/${pool}/vms/${name}-swap'/>
+          <target dev='vdb' bus='virtio'/>
+          <serial>swap</serial>
+        </disk>
+      ''}
           <disk type='file' device='cdrom'>
             <driver name='qemu' type='raw'/>
             <source file='${installerIso}' startupPolicy='optional'/>
@@ -165,6 +180,13 @@
         zfs create -p -s -V ${vm.diskSize} -o volmode=dev -o com.sun:auto-snapshot=false ${zvol}
         udevadm settle
       fi
+      ${lib.optionalString (swapSize vm != null) ''
+        if ! zfs list ${zvol}-swap >/dev/null 2>&1; then
+          zfs create -p -s -V ${swapSize vm} -o volmode=dev -o com.sun:auto-snapshot=false \
+            -o compression=off -o primarycache=metadata ${zvol}-swap
+          udevadm settle
+        fi
+      ''}
 
       ${virsh} define ${domainXml name vm}
       ${virsh} autostart --disable ${name}

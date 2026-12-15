@@ -170,6 +170,25 @@ def arc_size():
     return None
 
 
+# Active swap devices from /proc/swaps (sizes in KiB there). For zram, also
+# the RAM its compressed pages really take (mem_used_total in mm_stat).
+def swap():
+    devices = []
+    for line in (read("/proc/swaps") or "").splitlines()[1:]:
+        fields = line.split()
+        if len(fields) < 5:
+            continue
+        name, kind, size, used, priority = fields[:5]
+        device = {"name": name, "type": kind, "size": int(size) * 1024, "used": int(used) * 1024, "priority": int(priority), "ram": None}
+        if name.startswith("/dev/zram"):
+            device["type"] = "zram"
+            stat = (read(f"/sys/block/{os.path.basename(name)}/mm_stat") or "").split()
+            if len(stat) >= 3:
+                device["ram"] = int(stat[2])
+        devices.append(device)
+    return devices
+
+
 def failed_units():
     out = run(["systemctl", "--failed", "--no-legend", "--plain"]) or ""
     return [line.split()[0] for line in out.splitlines() if line.strip()]
@@ -479,6 +498,7 @@ def status():
         "load": [float(x) for x in (read("/proc/loadavg") or "0 0 0").split()[:3]],
         "cpus": os.cpu_count(),
         "memory": memory(),
+        "swap": swap(),
         "nixos": nixos(),
         "failedUnits": failed_units(),
         "zfs": zfs_pools(),

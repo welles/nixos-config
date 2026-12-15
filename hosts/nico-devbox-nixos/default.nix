@@ -19,6 +19,8 @@
     ./hardware-configuration.nix
     ../../modules/serial-console.nix
     ../../modules/zram-swap.nix
+    # The swap disk of the server's libvirtVms.nico-devbox-nixos.swapSize
+    ../../modules/libvirt-guest-swap-disk.nix
     ../../modules/virtiofs-mounts.nix
 
     # Users & secrets

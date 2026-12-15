@@ -5,6 +5,10 @@
 # for impermanence ("erase your darlings"):
 #   "devbox" pool (single disk, redundancy comes from the server's mirror):
 #     - Datasets: root (ephemeral), nix, persist
+# Swap is a separate virtio disk from the server (its
+# libvirtVms.nico-devbox-nixos.swapSize, modules/libvirt-guest-swap-disk.nix),
+# not a partition here. Installations up to 2026-12 still have an unused 8G
+# partition between boot and ZFS (vda2), emptied once with blkdiscard.
 # The pool name must differ from the server's pools (bucket, tank).
 {
   disko.devices = {
@@ -23,13 +27,6 @@
                 format = "vfat";
                 mountpoint = "/boot";
                 mountOptions = ["umask=0077"];
-              };
-            };
-            swap = {
-              size = "8G";
-              content = {
-                type = "swap";
-                discardPolicy = "both";
               };
             };
             zfs = {
