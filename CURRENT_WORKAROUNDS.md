@@ -6,6 +6,22 @@ is still needed, so it can be removed once the cause is gone.
 
 When removing a workaround, delete its entry here in the same commit.
 
+## TeamSpeak 6 client: beta5.2 tarball removed upstream
+
+- **Where:** `modules/packages/teamspeak6-client.nix`
+- **Added:** 2026-12-15
+- **Problem:** nixpkgs packages `teamspeak6-client` 6.0.0-beta5.2, but
+  TeamSpeak deleted that pre-release from its download server. The fetch
+  fails with 404, so every host with the `voice-chat` bundle (ThinkPad,
+  ThinkBook, desktop) fails to build.
+- **Workaround:** While nixpkgs is on 6.0.0-beta5.2, the module overrides
+  the package to 6.0.0-beta5.3, fetched from an Internet Archive snapshot
+  (same source as NixOS/nixpkgs#601375).
+- **Remove when:** NixOS/nixpkgs#601375 (or a later update) is in the pinned
+  nixpkgs, i.e.
+  `nix eval --raw .#nixosConfigurations.nico-thinkpad-nixos.pkgs.teamspeak6-client.version`
+  no longer prints `6.0.0-beta5.2`. The override is inactive then anyway.
+
 ## Server: Intel I225/I226 network card hangs
 
 - **Where:** `modules/pcie-aspm-off.nix`, `modules/igc-eee-off.nix`
