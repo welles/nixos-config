@@ -5,11 +5,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1797350819,
-        "narHash": "sha256-4aFJ7zkZdR1NXZKnY4gcAUo/Q3IUZThy2cin2p4moaI=",
+        "lastModified": 1797356237,
+        "narHash": "sha256-y/FXFiqSFkImB+QJ2dLzmJy8GKkQHg8SmjKJiN0Hi1o=",
         "owner": "welles",
         "repo": "claude-remote-manager",
-        "rev": "e698301ecce28f2135063d6531a09e5a030b2e3a",
+        "rev": "815020ef0df1fea33212f5c017ed7d5a43222016",
         "type": "github"
       },
       "original": {
