@@ -348,6 +348,7 @@ const ICONS = {
   clock: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2",
   activity: "M22 12h-4l-3 9L9 3l-3 9H2",
   memory: "M6 6h12v12H6zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4",
+  swap: "M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4",
   layers: "M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   database: "M12 8c4.97 0 9-1.34 9-3s-4.03-3-9-3-9 1.34-9 3 4.03 3 9 3zM3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5M3 12c0 1.66 4 3 9 3s9-1.34 9-3",
   battery: "M4 7h13a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM22 11v2M6 11v2",
@@ -402,6 +403,11 @@ function ago(seconds) {
 
 function gib(n) {
   return n ? (n / 1024 ** 3).toFixed(1) : "–";
+}
+
+// Like gib(), but 0 as "0.0" instead of "–" (e.g. unused swap)
+function gib0(n) {
+  return ((n ?? 0) / 1024 ** 3).toFixed(1);
 }
 
 function level(percent, warn = 75, bad = 90) {
@@ -787,10 +793,30 @@ function renderInfo(target, card) {
   const memPercent = s.memory.total ? used / s.memory.total * 100 : 0;
   const arcPercent = s.memory.total ? arc / s.memory.total * 100 : 0;
   const memHint = arc ? el("span", {}, el("span", { class: "swatch" }), `+ ${gib(arc)} GiB ZFS-Cache`) : null;
+  // Swap: zram (compressed, in RAM) and disk swap apart in the hint. Missing
+  // while a host still runs an older nixos-control.
+  let swapStat = null;
+  if (s.swap) {
+    const sum = (list, key) => list.reduce((acc, d) => acc + (d[key] ?? 0), 0);
+    const size = sum(s.swap, "size"), used = sum(s.swap, "used");
+    const percent = size ? used / size * 100 : 0;
+    const zram = s.swap.filter(d => d.type === "zram"), disk = s.swap.filter(d => d.type !== "zram");
+    // Short in the tile (used GiB per kind), sizes and zram's real RAM use in the tooltip
+    const part = (label, list) => list.length ? `${label} ${gib0(sum(list, "used"))}` : null;
+    const hint = el("span", {
+      title: [
+        zram.length ? `zram ${gib0(sum(zram, "used"))} von ${gib(sum(zram, "size"))} GiB, belegt ${gib0(sum(zram, "ram"))} GiB RAM` : null,
+        disk.length ? `Disk ${gib0(sum(disk, "used"))} von ${gib(sum(disk, "size"))} GiB` : null,
+      ].filter(Boolean).join("\n"),
+    }, [part("zram", zram), part("Disk", disk)].filter(Boolean).join(" · ") || "kein Swap");
+    swapStat = stat("swap", "Swap", size ? el("span", {}, gib0(used), el("small", {}, ` / ${gib(size)} GiB`)) : "–",
+      hint, size ? bar(percent, level(percent, 50, 80)) : null);
+  }
   parts.push(el("div", { class: "stats" },
     stat("clock", "Laufzeit", duration(s.uptime), `seit ${date(s.time - s.uptime)}`),
     stat("activity", "Last", s.load[0].toFixed(2), `5/15 Min: ${s.load[1].toFixed(2)} · ${s.load[2].toFixed(2)}`),
     stat("memory", "Arbeitsspeicher", el("span", {}, gib(used), el("small", {}, ` / ${gib(s.memory.total)} GiB`)), memHint, memoryBar(memPercent, arcPercent, level(memPercent, 80, 92))),
+    swapStat,
     stat("layers", "Generation", n.generation ? `#${n.generation}` : "–", `aktiv ${ago(n.since)}`)));
 
   const revision = n.revision

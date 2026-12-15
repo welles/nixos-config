@@ -113,6 +113,9 @@
       vcpus = 6;
       # Same size as in hosts/nico-devbox-nixos/disk-configuration.nix
       diskSize = "256G";
+      # The guest's only disk swap, for large Android builds (its
+      # modules/libvirt-guest-swap-disk.nix)
+      swapSize = "16G";
       # 3D acceleration through the iGPU (shared with Jellyfin)
       virglRenderNode = "/dev/dri/renderD128";
       # Mounted by the guest at the same paths (its virtiofsMounts)
