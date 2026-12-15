@@ -175,10 +175,12 @@ def arc_size():
 def swap():
     devices = []
     for line in (read("/proc/swaps") or "").splitlines()[1:]:
-        fields = line.split()
+        # From the right: the name may contain spaces (" (deleted)" for an
+        # unlinked swap file)
+        fields = line.rsplit(None, 4)
         if len(fields) < 5:
             continue
-        name, kind, size, used, priority = fields[:5]
+        name, kind, size, used, priority = fields
         device = {"name": name, "type": kind, "size": int(size) * 1024, "used": int(used) * 1024, "priority": int(priority), "ram": None}
         if name.startswith("/dev/zram"):
             device["type"] = "zram"
