@@ -12,11 +12,11 @@
   # the hood). Unlike the "stable" rolling URL, this pins to a fixed release
   # so the hash won't silently drift. Bump version + hash together when
   # updating: check https://www.ocbase.com/download for the latest version.
-  version = "17.2.7";
+  version = "18.0.1";
 
   src = pkgs.fetchurl {
     url = "https://www.ocbase.com/download-bin/edition:Personal/os:Linux/version:${version}";
-    hash = "sha256-xfvo1AfgCppMlQuBjA66V0XWjDLDl5eH4Z4QUtMpIP4=";
+    hash = "sha256-Qh0IvDCwS97IuGraMa91eOhT+k3Ymy5jUy2k3rB13TE=";
     name = "OCCT";
   };
 
