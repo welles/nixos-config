@@ -74,6 +74,10 @@ jobs:
           # The audio analysis service is built from the same commit (music-manager-analyzer, same tag).
           sed -i -E "s|(image: ghcr\.io/welles/music-manager-analyzer:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
           git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::tag was not replaced"; exit 1; }
+          # Server and analyzer come from the same commit; a different analyzer tag would pull an image that does not exist.
+          if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE" && ! grep -q "image: ghcr.io/welles/music-manager-analyzer:$TAG\$" "$COMPOSE_FILE"; then
+            echo "::error file=$COMPOSE_FILE::the analyzer image is not at $TAG"; exit 1
+          fi
           git diff
 
       - name: Commit and push changes
