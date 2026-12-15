@@ -1,7 +1,7 @@
-# .NET development: SDK and Rider.
+# .NET development: SDKs 11 and 10 with Rider.
 {
   imports = [
-    ../modules/packages/dotnet-sdk_10.nix
+    ../modules/packages/dotnetCorePackages-combinePackages.nix
     ../modules/packages/rider.nix
   ];
 }
