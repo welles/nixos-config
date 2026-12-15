@@ -161,6 +161,8 @@
     };
     music_manager = {
       enabled = true;
+      # API keys and the app's service token
+      # (cloudflare/music-manager-devices-secret.sh), as environment lines
       secrets = ["music_manager"];
       # No Caddy proxy: the app has no login and is published through the
       # Cloudflare Tunnel behind Cloudflare Access instead.

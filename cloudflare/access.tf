@@ -49,9 +49,10 @@ locals {
 }
 
 # The service token the Music Manager Android app sends instead of a login
-# (policy "music_manager_app" on music-manager.welles.app). Enter both values
-# in the app's setup, together with MusicManager__AppApiKey of the
-# music_manager secret:
+# (policy "music_manager_app" on music-manager.welles.app).
+# ./music-manager-devices-secret.sh puts it into the home server's secret
+# "music_manager"; the web app then shows it, with MusicManager__AppApiKey, as
+# the app's connection QR code (Einstellungen → Android-App). By hand:
 #
 #   ./tofu.sh output -raw music_manager_app_access_client_id
 #   ./tofu.sh output -raw music_manager_app_access_client_secret
