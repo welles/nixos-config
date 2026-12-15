@@ -18,6 +18,7 @@
     ./disk-configuration.nix
     ./hardware-configuration.nix
     ../../modules/serial-console.nix
+    ../../modules/zram-swap.nix
     ../../modules/virtiofs-mounts.nix
 
     # Users & secrets
