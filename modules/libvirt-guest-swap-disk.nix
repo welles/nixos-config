@@ -7,10 +7,14 @@
 #
 # The disk only appears after the host was deployed with `swapSize` and the
 # VM was stopped and started again (a reboot from inside keeps the old
-# domain). Until then nothing waits for it or fails: the swap is `nofail`,
-# and the mkswap service of the random encryption only runs once the disk
-# exists (otherwise "dependency failed", not a failed unit). zram still
-# provides swap meanwhile.
+# domain). Until then nothing fails: the swap is `nofail`, so boot is not
+# ordered after it, and the mkswap service of the random encryption only
+# runs once the disk exists; without it, its job and the swap's give up in
+# the background after systemd's default device timeout (90s) as
+# "dependency failed", not as failed units. zram still provides swap
+# meanwhile. No shorter timeout: it would apply to the /dev/mapper device,
+# which only appears after cryptsetup and mkswap, and on a slow boot would
+# silently leave the guest without disk swap.
 {
   lib,
   utils,
@@ -29,7 +33,7 @@ in {
         allowDiscards = true;
       };
       discardPolicy = "both";
-      options = ["nofail" "x-systemd.device-timeout=5s"];
+      options = ["nofail"];
     }
   ];
 
