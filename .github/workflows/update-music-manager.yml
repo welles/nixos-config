@@ -3,8 +3,7 @@ name: Update Music Manager
 # Sets the image tag of the music_manager stack to a new commit, so the server
 # runs it with its next deploy. Started by the app repository
 # (welles/music-manager) after a green CI run on its main branch, once the image
-# ghcr.io/welles/music-manager:sha-<commit> (and the analyzer image
-# ghcr.io/welles/music-manager-analyzer:sha-<commit>, same tag) is pushed, with that commit as
+# ghcr.io/welles/music-manager:sha-<commit> is pushed, with that commit as
 # `rev`. The stack is not a flake input, so flake.lock is not touched and no
 # host build is needed: only the tag in the compose file changes.
 
@@ -65,19 +64,13 @@ jobs:
             echo "sha-$new is not newer than sha-$current (compare: $status). Stopping early."
           fi
 
-      - name: Set the image tags
+      - name: Set the image tag
         if: steps.check.outputs.changed == 'true'
         env:
           TAG: ${{ steps.check.outputs.tag }}
         run: |
           sed -i -E "s|(image: ghcr\.io/welles/music-manager:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
-          # The audio analysis service is built from the same commit (music-manager-analyzer, same tag).
-          sed -i -E "s|(image: ghcr\.io/welles/music-manager-analyzer:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
           git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::tag was not replaced"; exit 1; }
-          # Server and analyzer come from the same commit; a different analyzer tag would pull an image that does not exist.
-          if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE" && ! grep -q "image: ghcr.io/welles/music-manager-analyzer:$TAG\$" "$COMPOSE_FILE"; then
-            echo "::error file=$COMPOSE_FILE::the analyzer image is not at $TAG"; exit 1
-          fi
           git diff
 
       - name: Commit and push changes
