@@ -9,6 +9,8 @@ name: red_dead_server
 #
 # Secret red_dead_server (env lines):
 #   SV_LICENSE_KEY         Cfx.re server key (portal.cfx.re)
+#   SV_PASSWORD            password players need to join (letters and digits). The
+#                          server is in the public RedM server list, so set it
 #   DB_PASSWORD            password of the database user "redm" (letters and digits)
 #   MARIADB_PASSWORD       the same password, for the database container
 #   MARIADB_ROOT_PASSWORD  root password of the database
@@ -33,7 +35,7 @@ services:
       retries: 3
       start_period: 180s
     # Image of a commit on main (tags: sha-<short sha>)
-    image: ghcr.io/welles/red-dead-server:sha-caae30a
+    image: ghcr.io/welles/red-dead-server:sha-b8ee0b4
     networks:
       red_dead_server:
         ipv4_address: 10.10.27.10
