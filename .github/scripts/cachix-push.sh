@@ -12,6 +12,10 @@
 # pushed as dependencies of system-path. Paths whose closure contains an
 # excluded package are therefore skipped too. These are mostly small (the
 # system itself, system-path, wrappers), and the hosts build them in seconds.
+#
+# Only successful host builds are pushed. A host whose build fails cannot be
+# deployed anyway; paths it shares with other hosts are pushed by their jobs,
+# its own ones with its next successful build.
 set -euo pipefail
 
 # Matched against the store path name (without hash), up to the version, so
@@ -68,29 +72,36 @@ for path in skipped:
     print(f"  {path}", file=sys.stderr)
 
 
-def on_cache_nixos_org(path):
+def cached(path):
     store_hash = path.rsplit("/", 1)[-1][:32]
-    url = f"https://cache.nixos.org/{store_hash}.narinfo"
-    try:
-        urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=10)
-        return True
-    except Exception:
-        return False
+    for cache_url in ("https://cache.nixos.org", f"https://{sys.argv[2]}.cachix.org"):
+        # Cachix refuses the default Python-urllib user agent with 403.
+        request = urllib.request.Request(
+            f"{cache_url}/{store_hash}.narinfo",
+            method="HEAD",
+            headers={"User-Agent": "cachix-push"},
+        )
+        try:
+            urllib.request.urlopen(request, timeout=10)
+            return True
+        except Exception:
+            pass
+    return False
 
 
-# A large path that is not excluded and not on cache.nixos.org (which cachix
-# skips) is most likely a vendor binary that was renamed or newly added
-# (JetBrains IDEs are several GiB each).
+# A large path that is not excluded and not yet in a cache (cachix skips those)
+# is most likely a vendor binary that was renamed or newly added (JetBrains
+# IDEs are several GiB each).
 for path, t in tainted.items():
     size = info[path].get("narSize") or 0
-    if not t and size > 1024**3 and not on_cache_nixos_org(path):
+    if not t and size > 1024**3 and not cached(path):
         print(f"::warning::Pushing {name(path)} ({size / 1024**3:.1f} GiB); "
               "add it to EXCLUDE in .github/scripts/cachix-push.sh if it is "
               "a prebuilt vendor binary.", file=sys.stderr)
 for path, t in tainted.items():
     if not t:
         print(path)
-' "$EXCLUDE" >push-paths.txt
+' "$EXCLUDE" "$cache" >push-paths.txt
 
 # Paths already in the cache or on cache.nixos.org are skipped by cachix.
 cachix push "$cache" <push-paths.txt
