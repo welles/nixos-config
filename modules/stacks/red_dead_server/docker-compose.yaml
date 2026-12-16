@@ -41,7 +41,12 @@ services:
       - 50270:50270/tcp
       - 50270:50270/udp
     restart: unless-stopped
+    # FXServer reads its console from stdin and shuts down silently when stdin
+    # is closed, a few seconds after loading the resources. Every restart then
+    # re-checks the license key, which Cfx.re rate-limits (HTTP 429).
+    stdin_open: true
     stop_grace_period: 2m
+    tty: true
     volumes:
       - /etc/localtime:/etc/localtime:ro
 
