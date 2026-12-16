@@ -33,7 +33,7 @@ services:
       retries: 3
       start_period: 180s
     # Image of a commit on main (tags: sha-<short sha>)
-    image: ghcr.io/welles/red-dead-server:sha-c10ad62
+    image: ghcr.io/welles/red-dead-server:sha-aa9e1b2
     networks:
       red_dead_server:
         ipv4_address: 10.10.27.10
