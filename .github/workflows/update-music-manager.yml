@@ -65,17 +65,42 @@ jobs:
             echo "sha-$new is not newer than sha-$current (compare: $status). Stopping early."
           fi
 
+      # A tag without an image would stop the stack at its next deploy. The app's CI starts this workflow once the server
+      # image is pushed; the analyzer image is built alongside and may come a while later (its models are downloaded on a
+      # cache miss), so it is waited for, up to 40 minutes. The packages are public: an anonymous pull token suffices.
+      - name: Check the images exist
+        if: steps.check.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          exists() {
+            local repo=$1 token
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token) || return 2
+            code=$(curl -s -o /dev/null -w '%{http_code}' -I \
+              -H "Authorization: Bearer $token" \
+              -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
+              "https://ghcr.io/v2/$repo/manifests/$TAG")
+            [[ "$code" == "200" ]]
+          }
+          if ! exists welles/music-manager; then
+            echo "::error::ghcr.io/welles/music-manager:$TAG not found (HTTP $code)"
+            exit 1
+          fi
+          if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE"; then
+            for _ in $(seq 80); do
+              exists welles/music-manager-analyzer && exit 0
+              echo "ghcr.io/welles/music-manager-analyzer:$TAG not there yet (HTTP $code), waiting"
+              sleep 30
+            done
+            echo "::error::ghcr.io/welles/music-manager-analyzer:$TAG not found after 40 minutes (HTTP $code; analyzer build failed?); nothing is changed"
+            exit 1
+          fi
+
       - name: Set the image tags
         if: steps.check.outputs.changed == 'true'
         env:
           TAG: ${{ steps.check.outputs.tag }}
         run: |
-          # The app's CI does not wait for the analyzer image: it must exist for this commit before both tags move.
-          if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE" \
-            && ! docker manifest inspect "ghcr.io/welles/music-manager-analyzer:$TAG" > /dev/null; then
-            echo "::error::ghcr.io/welles/music-manager-analyzer:$TAG does not exist (analyzer build failed?); nothing is changed"
-            exit 1
-          fi
           sed -i -E "s|(image: ghcr\.io/welles/music-manager:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
           # The audio analysis service is built from the same commit (music-manager-analyzer, same tag).
           sed -i -E "s|(image: ghcr\.io/welles/music-manager-analyzer:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
