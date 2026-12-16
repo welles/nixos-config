@@ -40,9 +40,7 @@ nix path-info --json --json-format 1 --recursive "$@" |
 import json, re, sys, urllib.request
 
 exclude = re.compile(sys.argv[1])
-info = json.load(sys.stdin)
-if isinstance(info, list):  # older Nix: list of objects with a "path" field
-    info = {entry["path"]: entry for entry in info}
+info = json.load(sys.stdin)  # format 1: object keyed by full store path
 
 
 def name(path):
