@@ -93,7 +93,12 @@ jobs:
 
       - name: Push to Cachix
         if: steps.check-changes.outputs.changed == 'true'
-        run: .github/scripts/cachix-push.sh welles-nixos-config ./result
+        # The cache is only an optimisation: a failed push must not fail the
+        # build or hold back a commit.
+        continue-on-error: true
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: bash .github/scripts/cachix-push.sh welles-nixos-config ./result
 
   # Commits only if the devbox, the only host using the app, built.
   commit-update:

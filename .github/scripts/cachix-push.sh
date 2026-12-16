@@ -14,12 +14,19 @@
 # system itself, system-path, wrappers), and the hosts build them in seconds.
 set -euo pipefail
 
-# Matched against the store path name (without hash). Keep packages here that
-# are only downloaded and unpacked, not compiled.
-EXCLUDE='^(rider|intellij-idea|android-studio|chatgpt|microsoft-edge|google-chrome|vscode|1password|keeper-password-manager|codex-primary-runtime|antigravity|nvidia-x11)'
+# Matched against the store path name (without hash), up to the version, so
+# that e.g. vscode-extension-* or 1password-cli are not affected. Keep large
+# packages here that are mostly downloaded and unpacked rather than compiled.
+EXCLUDE='^(rider|intellij-idea|android-studio-unwrapped|chatgpt|chatgpt-primary-runtime|microsoft-edge|google-chrome|vscode|1password|keeper-password-manager|codex-primary-runtime-linux-x64|antigravity-cli|antigravity-ide|nvidia-x11)-[0-9]'
 
 cache=$1
 shift
+
+# Runs without secrets (Dependabot, forks) cannot push.
+if [[ -z ${CACHIX_AUTH_TOKEN:-} ]]; then
+	echo "::notice::No Cachix token, not pushing."
+	exit 0
+fi
 
 nix path-info --json --json-format 1 --recursive "$@" |
 	python3 -I -c '

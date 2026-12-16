@@ -200,7 +200,12 @@ jobs:
           fi
 
       - name: Push to Cachix
-        run: .github/scripts/cachix-push.sh welles-nixos-config ./result
+        # The cache is only an optimisation: a failed push must not fail the
+        # build or hold back a commit.
+        continue-on-error: true
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: bash .github/scripts/cachix-push.sh welles-nixos-config ./result
 
   # Commit even if some hosts failed to build: a single broken host must not
   # hold back the update for all others. Failed host builds still mark the
