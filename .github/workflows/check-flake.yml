@@ -87,11 +87,14 @@ jobs:
         uses: cachix/install-nix-action@v31
 
       # Pushes everything built in this job to the binary cache the hosts use
+      # Only builds of main fill the cache: pull requests would push their
+      # closures into the small free cache and evict what the hosts use.
       - name: Set up Cachix
         uses: cachix/cachix-action@v17
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: ${{ github.event_name == 'pull_request' }}
 
       - name: Build configuration (${{ matrix.host }})
         run: |
