@@ -47,6 +47,7 @@
     # Docker Compose stacks
     ../../modules/stacks/default.nix
     ./stacks.nix
+    ../../modules/ghcr-login.nix
 
     # Packages
     ../../modules/packages/bottom.nix
