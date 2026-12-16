@@ -52,6 +52,15 @@ jobs:
           new=${REV:0:7}
           echo "tag=sha-$new" >> "$GITHUB_OUTPUT"
           if [[ "$REV" == "$current"* ]]; then
+            # The server is there; the analyzer may have stayed behind (its build failed or came late). It is caught up
+            # when its image of this commit exists now (checked in the next step).
+            analyzer=$(grep -oP 'image: ghcr\.io/welles/music-manager-analyzer:\K\S+' "$COMPOSE_FILE" || true)
+            if [[ -n "$analyzer" && "$analyzer" != "sha-$new" ]]; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              echo "catchup=true" >> "$GITHUB_OUTPUT"
+              echo "music_manager is at sha-$current, the analyzer at $analyzer: catching it up"
+              exit 0
+            fi
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "music_manager is already at sha-$current. Stopping early."
             exit 0
@@ -75,6 +84,7 @@ jobs:
         shell: bash
         env:
           TAG: ${{ steps.check.outputs.tag }}
+          CATCHUP: ${{ steps.check.outputs.catchup }}
         run: |
           set -euo pipefail
           # 0 = exists, 1 = not there (HTTP code in $code), 2 = no answer from the registry; three tries.
@@ -101,8 +111,16 @@ jobs:
           fi
           analyzer=false
           if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE"; then
-            if exists welles/music-manager-analyzer; then
+            rc=0; exists welles/music-manager-analyzer || rc=$?
+            if [[ $rc == 0 ]]; then
               analyzer=true
+            elif [[ $rc == 2 ]]; then
+              # Only a definite 404 means "no analyzer image"; a registry problem must not leave the analyzer behind.
+              echo "::error::ghcr.io/welles/music-manager-analyzer:$TAG could not be checked ($code); nothing is changed"
+              exit 1
+            elif [[ "$CATCHUP" == "true" ]]; then
+              echo "::error::ghcr.io/welles/music-manager-analyzer:$TAG still not found ($code); nothing to catch up"
+              exit 1
             else
               echo "::warning::ghcr.io/welles/music-manager-analyzer:$TAG not found ($code; analyzer build failed?); the analyzer keeps its tag"
             fi
@@ -116,13 +134,13 @@ jobs:
           ANALYZER: ${{ steps.images.outputs.analyzer }}
         run: |
           sed -i -E "s|(image: ghcr\.io/welles/music-manager:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
-          git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::tag was not replaced"; exit 1; }
           if [[ "$ANALYZER" == "true" ]]; then
             # The audio analysis service of the same commit (music-manager-analyzer, same tag).
             sed -i -E "s|(image: ghcr\.io/welles/music-manager-analyzer:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
             grep -q "image: ghcr.io/welles/music-manager-analyzer:$TAG\$" "$COMPOSE_FILE" \
               || { echo "::error file=$COMPOSE_FILE::the analyzer tag was not replaced"; exit 1; }
           fi
+          git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::no tag was replaced"; exit 1; }
           git diff
 
       - name: Commit and push changes

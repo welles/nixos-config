@@ -41,6 +41,9 @@ services:
   # it the audio files itself, so it needs no volume; no published port either.
   music_manager_analyzer:
     container_name: music_manager_analyzer
+    # The first run analyzes the whole library (some hours); leave the other stacks enough
+    # cores. About 1 GB per song while it is analyzed.
+    cpus: 8
     environment:
       TZ: Europe/Berlin
     healthcheck:
@@ -50,15 +53,12 @@ services:
       retries: 3
       start_period: 60s
     image: ghcr.io/welles/music-manager-analyzer:sha-7cec03d
+    mem_limit: 3g
     networks:
       music_manager:
         ipv4_address: 10.10.20.40
     restart: unless-stopped
     stop_grace_period: 2m
-    # The first run analyzes the whole library (some hours); leave the other stacks enough
-    # cores. About 1 GB per song while it is analyzed.
-    cpus: 8
-    mem_limit: 3g
     volumes:
       - /etc/localtime:/etc/localtime:ro
 
