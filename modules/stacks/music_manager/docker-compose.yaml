@@ -5,6 +5,8 @@ services:
     container_name: music_manager
     environment:
       TZ: Europe/Berlin
+      # Audio analysis below: mood playlists and genres from the audio
+      MusicManager__AnalyzerUrl: http://10.10.20.40:8090
     env_file:
       - /run/secrets/music_manager
     healthcheck:
@@ -14,7 +16,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-    image: ghcr.io/welles/music-manager:sha-5af2267
+    image: ghcr.io/welles/music-manager:sha-7cec03d
     networks:
       music_manager:
         ipv4_address: 10.10.20.10
@@ -34,6 +36,31 @@ services:
       - /mnt/tank/downloads/music_inbox:/inbox:rw
       # Library run into music_v2 first; Navidrome still reads /mnt/tank/music
       - /mnt/tank/music_v2:/music:rw
+
+  # Audio analysis of the songs (Essentia models): moods, tempo, genres. Music Manager sends
+  # it the audio files itself, so it needs no volume; no published port either.
+  music_manager_analyzer:
+    container_name: music_manager_analyzer
+    environment:
+      TZ: Europe/Berlin
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=5)\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    image: ghcr.io/welles/music-manager-analyzer:sha-7cec03d
+    networks:
+      music_manager:
+        ipv4_address: 10.10.20.40
+    restart: unless-stopped
+    stop_grace_period: 2m
+    # The first run analyzes the whole library (some hours); leave the other stacks enough
+    # cores. About 1 GB per song while it is analyzed.
+    cpus: 8
+    mem_limit: 3g
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
 
 networks:
   music_manager:
