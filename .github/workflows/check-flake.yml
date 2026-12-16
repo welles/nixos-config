@@ -10,6 +10,7 @@ on:
     paths:
       - "**.nix"
       - ".github/workflows/check-flake.yml"
+      - ".github/scripts/cachix-push.sh"
   pull_request:
     types: [ opened, synchronize, reopened ]
 

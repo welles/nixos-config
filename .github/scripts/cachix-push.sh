@@ -22,6 +22,9 @@ EXCLUDE='^(rider|intellij-idea|android-studio-unwrapped|chatgpt|chatgpt-primary-
 cache=$1
 shift
 
+# Callers run this with continue-on-error, so make a failure visible.
+trap 'echo "::warning::Pushing to Cachix failed, the cache was not updated."' ERR
+
 # Runs without secrets (Dependabot, forks) cannot push.
 if [[ -z ${CACHIX_AUTH_TOKEN:-} ]]; then
 	echo "::notice::No Cachix token, not pushing."
@@ -30,7 +33,7 @@ fi
 
 nix path-info --json --json-format 1 --recursive "$@" |
 	python3 -I -c '
-import json, re, sys
+import json, re, sys, urllib.request
 
 exclude = re.compile(sys.argv[1])
 info = json.load(sys.stdin)
@@ -63,6 +66,27 @@ skipped = sorted(p for p, t in tainted.items() if t)
 print(f"Skipping {len(skipped)} of {len(info)} paths:", file=sys.stderr)
 for path in skipped:
     print(f"  {path}", file=sys.stderr)
+
+
+def on_cache_nixos_org(path):
+    store_hash = path.rsplit("/", 1)[-1][:32]
+    url = f"https://cache.nixos.org/{store_hash}.narinfo"
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=10)
+        return True
+    except Exception:
+        return False
+
+
+# A large path that is not excluded and not on cache.nixos.org (which cachix
+# skips) is most likely a vendor binary that was renamed or newly added
+# (JetBrains IDEs are several GiB each).
+for path, t in tainted.items():
+    size = info[path].get("narSize") or 0
+    if not t and size > 1024**3 and not on_cache_nixos_org(path):
+        print(f"::warning::Pushing {name(path)} ({size / 1024**3:.1f} GiB); "
+              "add it to EXCLUDE in .github/scripts/cachix-push.sh if it is "
+              "a prebuilt vendor binary.", file=sys.stderr)
 for path, t in tainted.items():
     if not t:
         print(path)
