@@ -325,6 +325,14 @@
               "com.sun:auto-snapshot" = "true";
             };
           };
+          "red_dead_server" = {
+            type = "zfs_fs";
+            mountpoint = "/mnt/bucket/red_dead_server";
+            options = {
+              mountpoint = "legacy";
+              "com.sun:auto-snapshot" = "true";
+            };
+          };
           # Docker images, containers and volumes. Not snapshotted: images can
           # be pulled again, and snapshots kept deleted layers for months.
           "docker" = {

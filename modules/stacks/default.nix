@@ -272,6 +272,18 @@
         paths = [];
       };
     };
+    # RedM server (github.com/welles/red-dead-server). Game port 50270 is opened
+    # in hosts/nico-schokoladenelch-nixos/stacks.nix; the private image is
+    # pulled with the login of modules/ghcr-login.nix.
+    red_dead_server = {
+      enabled = true;
+      secrets = ["red_dead_server"];
+      proxies = {};
+      backup = {
+        enable = false;
+        paths = [];
+      };
+    };
     windmill = {
       enabled = false;
       secrets = ["windmill"];
@@ -296,6 +308,8 @@
 
   dnsOnlyDomains = [
     "mc.welles.games"
+    # RedM server, stack red_dead_server (port 50270)
+    "redm.welles.games"
     # WireGuard server on the router (WAN2), see modules/wireguard-home.nix
     "vpn.welles.app"
   ];
