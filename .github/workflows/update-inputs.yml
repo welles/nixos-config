@@ -31,6 +31,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Update flake inputs
         run: nix flake update
@@ -121,6 +122,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Build NixOS Configuration (${{ matrix.host }})
         env:
@@ -128,8 +130,7 @@ jobs:
         run: |
           set -o pipefail
           if ! nix build ".#nixosConfigurations.\"$HOST\".config.system.build.toplevel" 2>&1 | tee build.log; then
-            # The Cachix post step floods the log, so surface the error as an
-            # annotation and in the job summary.
+            # Surface the error as an annotation and in the job summary.
             {
               echo "### Build of \`$HOST\` failed"
               echo '```'
@@ -143,6 +144,14 @@ jobs:
             echo "::error title=Build of $HOST failed::$msg"
             exit 1
           fi
+
+      - name: Push to Cachix
+        # The cache is only an optimisation: a failed push must not fail the
+        # build or hold back a commit.
+        continue-on-error: true
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: bash .github/scripts/cachix-push.sh welles-nixos-config ./result
 
   # Commit even if some hosts failed to build: a single broken host must not
   # hold back the update for all others. Failed host builds still mark the
