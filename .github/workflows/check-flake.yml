@@ -28,6 +28,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Run deadnix
         run: |
@@ -61,6 +62,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Run nix flake check
         run: nix flake check
@@ -86,13 +88,16 @@ jobs:
       - name: Install nix
         uses: cachix/install-nix-action@v31
 
-      # Pushes everything built in this job to the binary cache the hosts use
       - name: Set up Cachix
         uses: cachix/cachix-action@v17
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Build configuration (${{ matrix.host }})
         run: |
-          nix build --print-build-logs --no-link ".#nixosConfigurations.\"${{ matrix.host }}\".config.system.build.toplevel"
+          nix build --print-build-logs ".#nixosConfigurations.\"${{ matrix.host }}\".config.system.build.toplevel"
+
+      - name: Push to Cachix
+        run: .github/scripts/cachix-push.sh welles-nixos-config ./result

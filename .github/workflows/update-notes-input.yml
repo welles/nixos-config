@@ -55,6 +55,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       # Only move forward: runs can finish out of order, and an older commit
       # must not replace a newer one that is already locked. The input follows
@@ -136,6 +137,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Build NixOS Configuration (${{ matrix.host }})
         env:
@@ -152,6 +154,9 @@ jobs:
             echo "::error title=Build of $HOST failed::see the job summary"
             exit 1
           fi
+
+      - name: Push to Cachix
+        run: .github/scripts/cachix-push.sh welles-nixos-config ./result
 
   # Unlike the nightly update, a failed build holds the commit back: only
   # this input changed, so nothing else waits for it.
