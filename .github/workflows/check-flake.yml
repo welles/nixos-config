@@ -89,8 +89,8 @@ jobs:
         uses: cachix/install-nix-action@v31
 
       # No pushing: unfiltered, the closures (JetBrains IDEs, browsers) would
-      # evict what the hosts use from the small free cache. The nightly input
-      # update fills the cache.
+      # evict what the hosts use from the small free cache. The update
+      # workflows still push unfiltered until #301 filters their pushes.
       - name: Set up Cachix
         uses: cachix/cachix-action@v17
         with:
