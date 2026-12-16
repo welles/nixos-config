@@ -4,7 +4,7 @@ name: Update Music Manager
 # runs it with its next deploy. Started by the app repository
 # (welles/music-manager) after a green CI run on its main branch, once the image
 # ghcr.io/welles/music-manager:sha-<commit> (and the analyzer image
-# ghcr.io/welles/music-manager-analyzer:sha-<commit>, same tag) is pushed, with that commit as
+# ghcr.io/welles/music-manager-analyzer:sha-<commit>, same tag, when it was built) is pushed, with that commit as
 # `rev`. The stack is not a flake input, so flake.lock is not touched and no
 # host build is needed: only the tag in the compose file changes.
 
@@ -52,6 +52,15 @@ jobs:
           new=${REV:0:7}
           echo "tag=sha-$new" >> "$GITHUB_OUTPUT"
           if [[ "$REV" == "$current"* ]]; then
+            # The server is there; the analyzer may have stayed behind (its build failed or came late). It is caught up
+            # when its image of this commit exists now (checked in the next step).
+            analyzer=$(grep -oP 'image: ghcr\.io/welles/music-manager-analyzer:\K\S+' "$COMPOSE_FILE" || true)
+            if [[ -n "$analyzer" && "$analyzer" != "sha-$new" ]]; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+              echo "catchup=true" >> "$GITHUB_OUTPUT"
+              echo "music_manager is at sha-$current, the analyzer at $analyzer: catching it up"
+              exit 0
+            fi
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "music_manager is already at sha-$current. Stopping early."
             exit 0
@@ -65,25 +74,73 @@ jobs:
             echo "sha-$new is not newer than sha-$current (compare: $status). Stopping early."
           fi
 
+      # A tag without an image would stop the stack at its next deploy. The app's CI starts this workflow once the server
+      # image is pushed and the analyzer build is over, successful or not. The server image must exist; the analyzer moves
+      # along only when its image of this commit exists, otherwise it keeps its older tag (a failed analyzer build does
+      # not hold back the server). The packages are public: an anonymous pull token suffices.
+      - name: Check the images exist
+        id: images
+        if: steps.check.outputs.changed == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          CATCHUP: ${{ steps.check.outputs.catchup }}
+        run: |
+          set -euo pipefail
+          # 0 = exists, 1 = not there (HTTP code in $code), 2 = no answer from the registry; three tries.
+          exists() {
+            local repo=$1 token attempt
+            for attempt in 1 2 3; do
+              [[ $attempt == 1 ]] || sleep 10
+              if ! token=$(curl -fsS --connect-timeout 10 --max-time 30 "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er .token); then
+                code="no token"; continue
+              fi
+              code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' -I \
+                -H "Authorization: Bearer $token" \
+                -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
+                "https://ghcr.io/v2/$repo/manifests/$TAG") || true
+              [[ "$code" == "200" ]] && return 0
+              [[ "$code" == "404" ]] && return 1
+            done
+            return 2
+          }
+          code=""
+          if ! exists welles/music-manager; then
+            echo "::error::ghcr.io/welles/music-manager:$TAG not found ($code)"
+            exit 1
+          fi
+          analyzer=false
+          if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE"; then
+            rc=0; exists welles/music-manager-analyzer || rc=$?
+            if [[ $rc == 0 ]]; then
+              analyzer=true
+            elif [[ $rc == 2 ]]; then
+              # Only a definite 404 means "no analyzer image"; a registry problem must not leave the analyzer behind.
+              echo "::error::ghcr.io/welles/music-manager-analyzer:$TAG could not be checked ($code); nothing is changed"
+              exit 1
+            elif [[ "$CATCHUP" == "true" ]]; then
+              echo "::error::ghcr.io/welles/music-manager-analyzer:$TAG still not found ($code); nothing to catch up"
+              exit 1
+            else
+              echo "::warning::ghcr.io/welles/music-manager-analyzer:$TAG not found ($code; analyzer build failed?); the analyzer keeps its tag"
+            fi
+          fi
+          echo "analyzer=$analyzer" >> "$GITHUB_OUTPUT"
+
       - name: Set the image tags
         if: steps.check.outputs.changed == 'true'
         env:
           TAG: ${{ steps.check.outputs.tag }}
+          ANALYZER: ${{ steps.images.outputs.analyzer }}
         run: |
-          # The app's CI does not wait for the analyzer image: it must exist for this commit before both tags move.
-          if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE" \
-            && ! docker manifest inspect "ghcr.io/welles/music-manager-analyzer:$TAG" > /dev/null; then
-            echo "::error::ghcr.io/welles/music-manager-analyzer:$TAG does not exist (analyzer build failed?); nothing is changed"
-            exit 1
-          fi
           sed -i -E "s|(image: ghcr\.io/welles/music-manager:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
-          # The audio analysis service is built from the same commit (music-manager-analyzer, same tag).
-          sed -i -E "s|(image: ghcr\.io/welles/music-manager-analyzer:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
-          git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::tag was not replaced"; exit 1; }
-          # Server and analyzer come from the same commit; a different analyzer tag would pull an image that does not exist.
-          if grep -q "image: ghcr.io/welles/music-manager-analyzer:" "$COMPOSE_FILE" && ! grep -q "image: ghcr.io/welles/music-manager-analyzer:$TAG\$" "$COMPOSE_FILE"; then
-            echo "::error file=$COMPOSE_FILE::the analyzer image is not at $TAG"; exit 1
+          if [[ "$ANALYZER" == "true" ]]; then
+            # The audio analysis service of the same commit (music-manager-analyzer, same tag).
+            sed -i -E "s|(image: ghcr\.io/welles/music-manager-analyzer:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
+            grep -q "image: ghcr.io/welles/music-manager-analyzer:$TAG\$" "$COMPOSE_FILE" \
+              || { echo "::error file=$COMPOSE_FILE::the analyzer tag was not replaced"; exit 1; }
           fi
+          git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::no tag was replaced"; exit 1; }
           git diff
 
       - name: Commit and push changes
