@@ -28,6 +28,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Run deadnix
         run: |
@@ -61,6 +62,7 @@ jobs:
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
 
       - name: Run nix flake check
         run: nix flake check
@@ -86,15 +88,15 @@ jobs:
       - name: Install nix
         uses: cachix/install-nix-action@v31
 
-      # Builds of main push everything they build to the binary cache the hosts
-      # use. Pull requests do not: they would push their closures into the
-      # small free cache and evict what the hosts use.
+      # No pushing: unfiltered, the closures (JetBrains IDEs, browsers) would
+      # evict what the hosts use from the small free cache. The nightly input
+      # update fills the cache.
       - name: Set up Cachix
         uses: cachix/cachix-action@v17
         with:
           name: welles-nixos-config
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          skipPush: ${{ github.event_name == 'pull_request' }}
+          skipPush: true
 
       - name: Build configuration (${{ matrix.host }})
         run: |
