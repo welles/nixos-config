@@ -92,10 +92,10 @@ jobs:
             local repo=$1 token attempt
             for attempt in 1 2 3; do
               [[ $attempt == 1 ]] || sleep 10
-              if ! token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er .token); then
+              if ! token=$(curl -fsS --connect-timeout 10 --max-time 30 "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er .token); then
                 code="no token"; continue
               fi
-              code=$(curl -s -o /dev/null -w '%{http_code}' -I \
+              code=$(curl -s --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' -I \
                 -H "Authorization: Bearer $token" \
                 -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
                 "https://ghcr.io/v2/$repo/manifests/$TAG") || true
