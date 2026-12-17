@@ -1,0 +1,140 @@
+name: claude_remote_manager
+
+# Claude Remote Manager (github:welles/claude-remote-manager): the web GUI for
+# Claude Code and Codex sessions. One user `claude` runs the app and every
+# session, with sudo inside the container, the owner's gh login, SSH keys of
+# its own (~/.ssh in the home volume, not the 1Password agent) and the home
+# network; the container is the boundary towards the server. Sessions get a
+# Docker daemon of their own (claude_remote_manager_docker), not the server's.
+#
+# Once after the first start, as the user (docker exec -it -u claude
+# claude_remote_manager bash): `claude` and /login (or the web app's
+# Settings -> Accounts), `gh auth login --insecure-storage` with the workflow
+# scope, `ssh-keygen -t ed25519` and the public key on GitHub and the devices
+# sessions should reach.
+
+services:
+  claude_remote_manager:
+    container_name: claude_remote_manager
+    configs:
+      - source: instructions
+        target: /etc/claude-remote-manager/server.md
+    depends_on:
+      claude_remote_manager_docker:
+        condition: service_healthy
+    environment:
+      TZ: Europe/Berlin
+      # Signed in through Cloudflare Access (cloudflare/apps.tf); the app
+      # verifies the Access token itself against this audience tag.
+      AUTH_MODE: cloudflare-access
+      CF_ACCESS_TEAM_DOMAIN: nicowelles.cloudflareaccess.com
+      CF_ACCESS_AUD: fa22da04b3e7c6c5ba0a0529d443a722d0570e5561daa2ff43839d82432be1f3
+      ALLOWED_HOSTS: claude.welles.app
+      PUBLIC_URL: https://claude.welles.app
+      CRM_GIT_AUTHOR_NAME: Nico Welles
+      CRM_GIT_AUTHOR_EMAIL: nico@welles.email
+      # The Claude reviewer of the repositories' claude-review.yml: its
+      # reviews start autofix runs and its approvals count.
+      PR_TRUSTED_BOTS: welles-claude-reviewer[bot]
+      # Claude in Chrome through Anthropic's bridge: the owner's Chrome on
+      # another machine, signed in to the session's account.
+      CHROME_BRIDGE: "on"
+      DOCKER_HOST: tcp://10.10.2.20:2375
+      EXTRA_INSTRUCTIONS_FILE: /etc/claude-remote-manager/server.md
+    extra_hosts:
+      # The server itself, for SSH from sessions (10.10.0.0/16 is trusted)
+      - host.docker.internal:host-gateway
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Seeding an empty /nix on the first start takes a while
+      start_period: 120s
+    image: ghcr.io/welles/claude-remote-manager:sha-8f0ad16
+    networks:
+      claude_remote_manager:
+        ipv4_address: 10.10.2.10
+    ports:
+      # No login of its own besides Access: only the host's cloudflared
+      # (Cloudflare Tunnel behind Access) may reach it, and Docker's published
+      # ports bypass the host firewall
+      - 127.0.0.1:50020:8080/tcp
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      # Database, the app's git config, workspace (mirrors and clones)
+      - /mnt/bucket/claude_remote_manager/data:/data:rw
+      # The user's home: Claude/Codex logins, ~/.ssh, gh's login, ~/.gitconfig
+      - /mnt/bucket/claude_remote_manager/home:/home/claude:rw
+      # Nix store and the user's Nix profile
+      - /mnt/bucket/claude_remote_manager/nix:/nix:rw
+
+  # Docker for the sessions: a daemon of their own, reachable only on this
+  # stack's network (no TLS, no published port). Privileged, as dind needs;
+  # the server's own daemon and containers stay out of reach.
+  claude_remote_manager_docker:
+    command: ["--host=tcp://0.0.0.0:2375", "--tls=false"]
+    container_name: claude_remote_manager_docker
+    environment:
+      TZ: Europe/Berlin
+      DOCKER_TLS_CERTDIR: ""
+    healthcheck:
+      test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    image: docker:29-dind
+    networks:
+      claude_remote_manager:
+        ipv4_address: 10.10.2.20
+    privileged: true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /mnt/bucket/claude_remote_manager/docker:/var/lib/docker:rw
+      # The same paths as in the app's container, so that the sessions' bind
+      # mounts of their directories work
+      - /mnt/bucket/claude_remote_manager/data:/data:rw
+      - /mnt/bucket/claude_remote_manager/home:/home/claude:rw
+
+configs:
+  # Appended to the sessions' instructions: what this server and its
+  # network are.
+  instructions:
+    content: |
+      ## This server and its network
+
+      - The container runs on the home server `nico-schokoladenelch-nixos`
+        (NixOS, ZFS), next to the owner's Docker Compose stacks (Home
+        Assistant, Jellyfin, Nextcloud, ntfy and more) behind Caddy and a
+        Cloudflare Tunnel. Its configuration is the flake
+        `github:welles/nixos-config` (`hosts/nico-schokoladenelch-nixos`,
+        stacks in `modules/stacks/`); change the server through that
+        repository, not by hand, and ask the owner to deploy.
+      - The server is `host.docker.internal`; log in to it or other devices
+        of the home network over SSH only when a task needs it (with the
+        keys in `~/.ssh` or a key the session's environment provides), and
+        change them only when asked.
+      - The owner's development VM `nico-devbox-nixos` runs on this server
+        too; the owner works there, so leave it alone unless asked.
+      - Claude in Chrome: your browser tools (`mcp__claude-in-chrome__*`)
+        act in the owner's real Chrome on another machine, with their
+        sign-ins and extensions; what you do there outlives the session.
+        Work in tabs of your own and leave the owner's tabs alone.
+      - Home Assistant is at `https://homeassistant.welles.app`.
+      - Git in your session clones reaches GitHub over HTTPS with the owner's
+        `gh` login (`gh auth setup-git` once) or over SSH with `~/.ssh`;
+        commits there are not signed.
+
+networks:
+  claude_remote_manager:
+    name: claude_remote_manager
+    driver: bridge
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.10.2.0/24
