@@ -19,6 +19,12 @@
 - Previews of dev servers are not enabled on this machine yet, so
   `expose_port` is not available and the user cannot open a dev server you
   start; test it yourself on `localhost`.
+- Claude in Chrome: your browser tools (`mcp__claude-in-chrome__*`) act in
+  the owner's real Chrome on the desktop of this machine, with their
+  sign-ins and extensions; what you do there outlives the session, and the
+  owner can watch on the app's Desktop page. Work in tabs of your own and
+  leave the owner's tabs alone. For throwaway browsing or tests of your
+  own dev servers, the headless Playwright tools are the better fit.
 - The Docker daemon runs here; you can use it. `az` (Azure CLI) and `gh`
   are logged in as the owner.
 - The server's media datasets are mounted writable under `/mnt/tank`:
