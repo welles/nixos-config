@@ -6,6 +6,20 @@ is still needed, so it can be removed once the cause is gone.
 
 When removing a workaround, delete its entry here in the same commit.
 
+## SourceGit fails to push individual commits and can miss repository updates
+
+- **Where** `modules/packages/sourcegit.nix`
+- **Added** 2026-12-17
+- **Problem** SourceGit 2026.21 looks up the remote by branch name when
+  pushing an individual commit. The dialog silently fails before Git runs.
+  The repository view can also stay stale after a pull if the filesystem
+  watcher loses events.
+- **Workaround** Apply the changes from [nixpkgs PR #574243](https://github.com/NixOS/nixpkgs/pull/574243)
+  to install SourceGit 2026.25 with StbImageSharp 2.30.16 on hosts using
+  the `git-gui` bundle.
+- **Remove when** `nix eval --raw .#nixosConfigurations.nixos-wsl-nixos.pkgs.sourcegit.version`
+  reports 2026.25 or newer. The override is already inactive at that point.
+
 ## TeamSpeak 6 client: beta5.2 tarball removed upstream
 
 - **Where:** `modules/packages/teamspeak6-client.nix`
