@@ -37,6 +37,7 @@
       pkgs.umu-launcher
       pkgs.coreutils
       pkgs.curl
+      pkgs.findutils
       pkgs.icoutils
       pkgs.libnotify
       pkgs.util-linux
@@ -74,6 +75,16 @@
       export GAMEID="umu-default"
       export STORE="none"
 
+      # Wine creates some directories with mode 000 (it maps Windows ACLs
+      # that deny access to the Unix mode), among them the launcher's
+      # Launcher/swap folder. The launcher then cannot write its update
+      # chunks there and fails with "Failed to update the Rockstar Games
+      # Launcher (code 241)". Give the owner access back before the start
+      # and every 2 s while it runs, since Wine recreates such folders.
+      fix_permissions() {
+        find "$WINEPREFIX/drive_c" -type d -perm 000 -exec chmod u+rwx {} + 2>/dev/null || true
+      }
+
       if [ ! -f "$launcher" ]; then
         notify "Installing the Rockstar Games Launcher ..."
         setup="$base/Rockstar-Games-Launcher.exe"
@@ -101,8 +112,19 @@
         rm -f "$ico"
       fi
 
+      fix_permissions
+      # Without the lock fd, so the watcher's last sleep does not hold the
+      # lock after the launcher has exited
+      (
+        exec 9>&-
+        while sleep 2; do fix_permissions; done
+      ) &
+      watcher=$!
       cd "$(dirname "$launcher")"
-      exec umu-run "$launcher" "$@"
+      status=0
+      umu-run "$launcher" "$@" || status=$?
+      kill "$watcher" 2>/dev/null || true
+      exit "$status"
     '';
   };
 
