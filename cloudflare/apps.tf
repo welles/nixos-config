@@ -21,7 +21,8 @@ locals {
   # disable_chunked_encoding: for origins that cannot take chunked requests
   # bypass_paths:             exact paths that reach the app without Access
   #                           (for callers that cannot log in and that the
-  #                           app authenticates itself, e.g. webhooks)
+  #                           app authenticates itself, e.g. webhooks); one
+  #                           ending in "/*" covers everything below it
   apps = {
     streamfab = {
       hostname                 = "streamfab.welles.app"
@@ -51,7 +52,10 @@ locals {
       session_duration         = "12h"
       policies                 = ["google_email", "symfonium", "music_manager_app"]
       disable_chunked_encoding = null
-      bypass_paths             = []
+      # Songs and covers for Cast speakers (JBL Link): the speaker cannot send
+      # a service token; the URLs are signed by the app and checked by the
+      # server (MusicManager's CastEndpoints)
+      bypass_paths = ["/cast/*"]
     }
     # Claude Remote Manager, the NixOS service of nico-devbox-nixos
     # (modules/claude-remote-manager.nix), on its loopback port, through the
@@ -131,6 +135,10 @@ locals {
       for path in app.bypass_paths : "${key}${path}" => {
         app  = key
         path = path
+        # cloudflared's path regex: the exact path, or everything below it
+        regex = (endswith(path, "/*")
+          ? "^${replace(trimsuffix(path, "*"), ".", "\\.")}"
+        : "^${replace(path, ".", "\\.")}$")
       }
     }
   ]...)
@@ -141,7 +149,8 @@ locals {
   }
 
   # The ingress rules of each tunnel's apps, for its tunnel config: first the
-  # bypass paths, exactly that path, without cloudflared's Access check
+  # bypass paths, exactly that path (or, for "/*", everything below it),
+  # without cloudflared's Access check
   # (Access lets these requests through without a token; the app
   # authenticates them itself), then the apps, whose requests cloudflared
   # itself rejects unless they passed the app's Access policies
@@ -150,7 +159,7 @@ locals {
       [
         for bypass in local.bypass_paths : {
           hostname = local.apps[bypass.app].hostname
-          path     = "^${replace(bypass.path, ".", "\\.")}$"
+          path     = bypass.regex
           service  = local.apps[bypass.app].service
           origin_request = {
             disable_chunked_encoding = local.apps[bypass.app].disable_chunked_encoding
