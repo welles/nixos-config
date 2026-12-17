@@ -52,6 +52,7 @@
     ../../modules/claude-desktop-accounts.nix
     ../../modules/claude-desktop-accounts-autostart.nix
     ../../modules/claude-remote-manager.nix
+    ../../modules/claude-remote-manager-desktop.nix
     ../../modules/home-assistant-api
     ../../modules/playwright-mcp.nix
     ../../modules/vscode-tunnel.nix
