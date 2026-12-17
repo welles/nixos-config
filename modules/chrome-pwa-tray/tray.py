@@ -21,7 +21,7 @@ gi.require_version("XApp", "1.0")
 from gi.repository import Gdk, GdkX11, Gio, GLib, GLibUnix, Gtk, Wnck, XApp
 
 
-CHROME_APP_INSTANCE = re.compile(r"crx_[a-p]{32}")
+CHROME_APP_INSTANCE = re.compile(r"@appInstancePattern@")
 UNREAD_COUNT = re.compile(r"@unreadCountPattern@", re.ASCII)
 
 

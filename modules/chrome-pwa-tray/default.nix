@@ -3,6 +3,7 @@
   pkgs,
   ...
 }: let
+  appInstancePattern = lib.removeSuffix "\n" (builtins.readFile ../google-chat-unread-title/chrome-app-instance.regex);
   unreadCountPattern = lib.removeSuffix "\n" (builtins.readFile ../google-chat-unread-title/unread-count.regex);
   python = pkgs.python3.withPackages (ps: [ps.pycairo ps.pygobject3 ps.python-xlib]);
   tray = pkgs.stdenvNoCC.mkDerivation {
@@ -16,6 +17,7 @@
       install -Dm755 ${./tray.py} "$out/bin/chrome-pwa-tray"
       substituteInPlace "$out/bin/chrome-pwa-tray" \
         --replace-fail '#!/usr/bin/env python3' '#!${python}/bin/python3' \
+        --subst-var-by appInstancePattern ${lib.escapeShellArg appInstancePattern} \
         --subst-var-by unreadCountPattern ${lib.escapeShellArg unreadCountPattern}
       runHook postInstall
     '';

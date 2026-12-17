@@ -6,6 +6,7 @@
   pkgs,
   ...
 }: let
+  appInstancePattern = lib.removeSuffix "\n" (builtins.readFile ../google-chat-unread-title/chrome-app-instance.regex);
   unreadCountPattern = lib.removeSuffix "\n" (builtins.readFile ../google-chat-unread-title/unread-count.regex);
 
   # Sets one value in the settings file of a Cinnamon applet (see the window
@@ -30,10 +31,12 @@
   '';
 
   # Cinnamon's window list, patched so that Chrome web apps (Gmail, Google
-  # Chat etc., window class crx_<id>) show the unread count from their window
+  # Chat etc.) show the unread count from their window
   # title ("Posteingang (3)") as the badge on their icon. The stock badge
   # counts Cinnamon notifications per process, and all web apps share
-  # Chrome's process. Picture-in-picture windows of browsers (always on top
+  # Chrome's process. Chrome 159 uses chrome-<id>-<profile> as the X11
+  # instance instead of crx_<id>. Match both, just like chrome-pwa-tray.
+  # Picture-in-picture windows of browsers (always on top
   # and on all workspaces, with the browser's window class instead of the
   # web app's) get no entry at all.
   # Installed under the same uuid in the user's applet
@@ -46,7 +49,7 @@
     substituteInPlace $out/applet.js \
       --replace-fail \
         'const nCount = Main.notificationDaemon.getNotificationCountForApp(this.app);' \
-        'const titleCount = this.metaWindow.get_wm_class_instance()?.startsWith("crx_")
+        'const titleCount = /${appInstancePattern}/.test(this.metaWindow.get_wm_class_instance())
                 ? (this.metaWindow.get_title()?.match(/${unreadCountPattern}/)?.[1] ?? "0")
                 : null;
             const nCount = titleCount ?? Main.notificationDaemon.getNotificationCountForApp(this.app);' \
