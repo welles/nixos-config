@@ -51,8 +51,6 @@
     ../../modules/nixos-control
     ../../modules/claude-desktop-accounts.nix
     ../../modules/claude-desktop-accounts-autostart.nix
-    ../../modules/claude-remote-manager.nix
-    ../../modules/claude-remote-manager-desktop.nix
     ../../modules/home-assistant-api
     ../../modules/playwright-mcp.nix
     ../../modules/vscode-tunnel.nix
@@ -103,17 +101,6 @@
     ];
     extraGroups = ["wheel"];
     homeAssistantUrl = "https://homeassistant.welles.app";
-    claudeRemoteManager = {
-      hostName = "claude.welles.app";
-      # cloudflare/apps.tf: team_name, and the app's audience tag
-      # (`./tofu.sh output access_audiences`).
-      accessTeamDomain = "nicowelles.cloudflareaccess.com";
-      accessAudience = "fa22da04b3e7c6c5ba0a0529d443a722d0570e5561daa2ff43839d82432be1f3";
-      # The Claude reviewer of claude-review.yml: its reviews start autofix
-      # runs and its approvals count for the ready-to-merge message.
-      githubTrustedBots = ["welles-claude-reviewer[bot]"];
-      instructions = builtins.readFile ./claude-remote-manager.md;
-    };
     claudeAccounts = [
       {
         id = "privat";

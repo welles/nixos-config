@@ -159,6 +159,19 @@
         paths = [];
       };
     };
+    claude_remote_manager = {
+      enabled = true;
+      secrets = [];
+      # No Caddy proxy: the app is published through the Cloudflare Tunnel
+      # behind Cloudflare Access (cloudflare/apps.tf). No secrets: the app
+      # generates its keys in its data directory; logins live in the home
+      # volume.
+      proxies = {};
+      backup = {
+        enable = false;
+        paths = [];
+      };
+    };
     music_manager = {
       enabled = true;
       # API keys and the app's service token
