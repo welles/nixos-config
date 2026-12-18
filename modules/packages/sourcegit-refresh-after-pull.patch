@@ -1,0 +1,12 @@
+--- a/src/ViewModels/Pull.cs
++++ b/src/ViewModels/Pull.cs
+@@ -179,6 +179,9 @@
+                 _repo.NavigateToCommit(head, true);
+             }
+
++            if (rs)
++                _repo.MarkBranchesDirtyManually();
++
+             _cancellation = null;
+             return rs;
+         }

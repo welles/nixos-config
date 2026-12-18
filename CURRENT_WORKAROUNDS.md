@@ -12,13 +12,29 @@ When removing a workaround, delete its entry here in the same commit.
 - **Added** 2026-12-17
 - **Problem** SourceGit 2026.21 looks up the remote by branch name when
   pushing an individual commit. The dialog silently fails before Git runs.
-  The repository view can also stay stale after a pull if the filesystem
-  watcher loses events.
+  It also ignores filesystem watcher buffer overflows.
 - **Workaround** Apply the changes from [nixpkgs PR #574243](https://github.com/NixOS/nixpkgs/pull/574243)
   to install SourceGit 2026.25 with StbImageSharp 2.30.16 on hosts using
   the `git-gui` bundle.
 - **Remove when** `nix eval --raw .#nixosConfigurations.nixos-wsl-nixos.pkgs.sourcegit.version`
-  reports 2026.25 or newer. The override is already inactive at that point.
+  reports 2026.25 or newer. Remove only the version override. The pull
+  patch below is independent.
+
+## SourceGit can show stale branches and history after a successful pull
+
+- **Where** `modules/packages/sourcegit.nix` and
+  `modules/packages/sourcegit-refresh-after-pull.patch`
+- **Added** 2026-12-18
+- **Problem** SourceGit 2026.25 still relies on filesystem notifications
+  to refresh the repository after a pull. If no notification arrives, the
+  branch and commit graph can show the old HEAD until the user presses F5.
+- **Workaround** Call `MarkBranchesDirtyManually()` after a successful pull
+  to reload branches, commits, working copy changes and worktrees. Keep
+  applying this patch when nixpkgs catches up to 2026.25.
+- **Remove when** Upstream refreshes the repository after a successful pull
+  independently of filesystem notifications. Verify with an unpatched build
+  by disabling the watcher in a test repository and pulling a fast-forward.
+  The branch and graph should show the new HEAD without F5.
 
 ## TeamSpeak 6 client: beta5.2 tarball removed upstream
 

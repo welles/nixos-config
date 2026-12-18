@@ -5,7 +5,7 @@
   persistRoot,
   ...
 }: let
-  # Drop once nixpkgs ships 2026.25 or newer (NixOS/nixpkgs#574243).
+  # Drop only the version override once nixpkgs ships 2026.25 or newer (NixOS/nixpkgs#574243).
   sourcegit =
     if lib.versionOlder pkgs.sourcegit.version "2026.25"
     then
@@ -28,7 +28,12 @@
       })
     else pkgs.sourcegit;
 in {
-  environment.systemPackages = [sourcegit];
+  environment.systemPackages = [
+    # Drop when SourceGit refreshes after a successful pull even without watcher events.
+    (sourcegit.overrideAttrs (old: {
+      patches = old.patches ++ [./sourcegit-refresh-after-pull.patch];
+    }))
+  ];
 
   environment.persistence = lib.mkIf (persistRoot != null) {
     ${persistRoot}.users.${user}.directories = [".sourcegit"];
