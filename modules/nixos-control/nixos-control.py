@@ -6,8 +6,10 @@ through the QEMU guest agent in its VMs. Every command prints one JSON object.
   nixos-control status                 state of the host and of the units
   nixos-control start ACTION           diff, switch, boot, reboot, poweroff
   nixos-control log ACTION [CURSOR]    journal of the action's last run
-  nixos-control result ACTION          structured state of the action's last
-                                       run (nixos-deploy's state file)
+  nixos-control result ACTION [SINCE]  structured state of the action's last
+                                       run (nixos-deploy's state file); with
+                                       the start time of a run the caller
+                                       already has, without its final lists
 """
 
 import json
@@ -562,7 +564,20 @@ def log(action, cursor=None):
     return {"lines": lines, "cursor": cursor, "more": more, "state": unit_state(action)}
 
 
-def result(action):
+def slim(data):
+    """Without the lists that are final once the compare phase is done
+    (packages, built and fetched paths): the page polls every second"""
+    if not any(p.get("id") == "compare" and p.get("status") == "done" for p in data.get("phases", [])):
+        return data
+    if data.get("packages"):
+        data["packages"] = {**data["packages"], "changes": None}
+    if data.get("build"):
+        data["build"] = {**data["build"], "built": None, "fetched": None}
+    data["slim"] = True
+    return data
+
+
+def result(action, since=None):
     """nixos-deploy's state of the action's last run; null while a new run
     has not written its own yet (the file still belongs to an earlier one)"""
     state = unit_state(action)
@@ -573,8 +588,9 @@ def result(action):
         data = None
     if not isinstance(data, dict) or not invocation or data.get("invocation") != invocation.replace("-", ""):
         return {"state": state, "run": None}
-    if data.get("status") == "running" and state["status"] != "running":
-        # The unit ended without the runner noticing (killed, crashed)
+    if data.get("status") == "running" and state["status"] in ("failed", "succeeded"):
+        # The unit ended without the runner noticing (killed, crashed); not
+        # when its state is unknown (systemctl timed out)
         data["status"] = "failed"
         data["error"] = data.get("error") or "Der Lauf wurde abgebrochen"
         data["finished"] = data.get("finished") or state["finished"]
@@ -582,6 +598,8 @@ def result(action):
             if phase.get("status") == "running":
                 phase["status"] = "failed"
                 phase["finished"] = state["finished"]
+    if since is not None and data.get("started") == since:
+        data = slim(data)
     return {"state": state, "run": data}
 
 
@@ -592,8 +610,12 @@ def main(args):
         return start(args[1])
     if len(args) in (2, 3) and args[0] == "log" and args[1] in ACTIONS:
         return log(args[1], args[2] if len(args) == 3 else None)
-    if len(args) == 2 and args[0] == "result" and args[1] in ACTIONS:
-        return result(args[1])
+    if len(args) in (2, 3) and args[0] == "result" and args[1] in ACTIONS:
+        try:
+            since = float(args[2]) if len(args) == 3 else None
+        except ValueError:
+            since = None
+        return result(args[1], since)
     print(__doc__, file=sys.stderr)
     sys.exit(2)
 

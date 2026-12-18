@@ -7,7 +7,7 @@ request per connection and gets one JSON response:
   {"target": "host", "cmd": "status"}
   {"target": "<vm>", "cmd": "start", "action": "switch"}
   {"target": "<vm>", "cmd": "log", "action": "diff", "cursor": "..."}
-  {"target": "<vm>", "cmd": "result", "action": "diff"}
+  {"target": "<vm>", "cmd": "result", "action": "diff", "since": 1700000000.5}
   {"target": "<vm>", "cmd": "vm", "action": "shutdown"}
 
 Target "host" is this server; its `nixos-control` runs directly. The VMs (the
@@ -117,7 +117,9 @@ def handle(request):
         args = ["log", action] + ([cursor] if isinstance(cursor, str) and cursor else [])
         return nixos_control(target, args)
     if cmd == "result" and action in ACTIONS:
-        return nixos_control(target, ["result", action])
+        since = request.get("since")
+        valid = isinstance(since, (int, float)) and not isinstance(since, bool)
+        return nixos_control(target, ["result", action] + ([repr(float(since))] if valid else []))
     if cmd == "vm" and target != "host" and action in VM_ACTIONS:
         return vm_command(target, action)
     raise Error("Unbekannter Befehl")

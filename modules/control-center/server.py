@@ -16,7 +16,7 @@ X-Control-Center, which a cross-site form cannot send.
   GET  /manifest.webmanifest, /icon…     web app manifest and icons (no login)
   GET  /api/state                        status of all targets
   GET  /api/log?target=&action=&cursor=  journal of an action's last run
-  GET  /api/result?target=&action=       structured state of an action's
+  GET  /api/result?target=&action=&since= structured state of an action's
                                          last run (phases, progress,
                                          packages, units, recommendation)
   POST /api/action {target, action}      diff, switch, boot, reboot,
@@ -169,7 +169,12 @@ class Handler(BaseHTTPRequestHandler):
                 request["cursor"] = query["cursor"]
             self.send(200, helper(request))
         elif url.path == "/api/result" and query.get("target") in TARGETS and query.get("action") in ACTIONS[:3]:
-            self.send(200, helper({"target": query["target"], "cmd": "result", "action": query["action"]}))
+            request = {"target": query["target"], "cmd": "result", "action": query["action"]}
+            try:
+                request["since"] = float(query["since"])
+            except (KeyError, ValueError):
+                pass
+            self.send(200, helper(request))
         else:
             self.send(404, {"ok": False, "error": "Nicht gefunden"})
 

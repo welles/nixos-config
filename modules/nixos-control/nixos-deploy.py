@@ -21,6 +21,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 STATE_DIR = "/run/nixos-control"
@@ -123,6 +124,10 @@ class Run:
     def __init__(self, action):
         self.path = f"{STATE_DIR}/run-{action}.json"
         self.last_write = 0.0
+        # Writes skipped by the throttle are done by flush() once the
+        # interval passed, also when the child prints nothing more
+        self.lock = threading.RLock()
+        self.pending = None
         self.data = {
             "version": 1,
             "action": action,
@@ -143,6 +148,14 @@ class Run:
         }
         os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
         self.save()
+        threading.Thread(target=self.flush, daemon=True).start()
+
+    def flush(self):
+        while True:
+            time.sleep(WRITE_INTERVAL)
+            with self.lock:
+                if self.pending is not None:
+                    self.save(self.pending)
 
     def phase(self, pid):
         now = time.time()
@@ -171,10 +184,16 @@ class Run:
         self.save()
 
     def save(self, update=None, force=True):
-        if not force and time.monotonic() - self.last_write < WRITE_INTERVAL:
-            return
-        if update:
-            update()
+        with self.lock:
+            if not force and time.monotonic() - self.last_write < WRITE_INTERVAL:
+                self.pending = update or (lambda: None)
+                return
+            self.pending = None
+            if update:
+                update()
+            self.write()
+
+    def write(self):
         tmp = f"{self.path}.tmp"
         # Only for root, like the journal it mirrors
         with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
@@ -354,6 +373,24 @@ class Progress:
         }
 
 
+def build_line(run, progress, line, other, building):
+    """One line of nix build's stderr; returns whether the build phase began"""
+    if line.startswith("@nix "):
+        try:
+            progress.handle(json.loads(line[len("@nix "):]))
+        except (ValueError, TypeError, AttributeError, IndexError):
+            pass
+    elif line.strip():
+        log(line.rstrip())
+        other.append(plain(line.rstrip()))
+    if progress.realising and not building:
+        building = True
+        run.data["progress"] = progress.summary()
+        run.phase("build")
+    run.save(lambda: run.data.update(progress=progress.summary()), force=False)
+    return building
+
+
 def build(run, installable, out_link):
     """nix build with Nix's internal-json log; returns the new system's path"""
     progress = Progress()
@@ -364,21 +401,12 @@ def build(run, installable, out_link):
     with subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace") as proc:
         building = False
         for line in proc.stderr:
-            if line.startswith("@nix "):
-                try:
-                    progress.handle(json.loads(line[len("@nix "):]))
-                except (ValueError, TypeError, AttributeError, IndexError):
-                    pass
-            elif line.strip():
-                log(line.rstrip())
-                other.append(plain(line.rstrip()))
-            if progress.realising and not building:
-                building = True
-                run.data["progress"] = progress.summary()
-                run.phase("build")
-            run.save(lambda: run.data.update(progress=progress.summary()), force=False)
+            # The flush thread reads the progress: one line at a time under the lock
+            with run.lock:
+                building = build_line(run, progress, line, other, building)
         code = proc.wait()
-    run.data["progress"] = progress.summary()
+    with run.lock:
+        run.data["progress"] = progress.summary()
     run.data["warnings"] = progress.warnings
     run.data["build"] = {
         "built": progress.finished_builds(),
@@ -552,8 +580,9 @@ def switch_to_configuration(run, system, mode):
             if mode != "dry-activate":
                 log(line.rstrip())
             output.append(plain(line.rstrip()))
-            parse_activation_line(activation, line)
-            run.save(force=False)
+            with run.lock:
+                parse_activation_line(activation, line)
+                run.save(force=False)
         activation["exitCode"] = proc.wait()
     if mode == "dry-activate":
         log("\n".join(output))
