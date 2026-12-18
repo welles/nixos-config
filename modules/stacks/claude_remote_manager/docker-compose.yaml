@@ -55,6 +55,10 @@ services:
     devices:
       # Virtual machines in sessions (e.g. an Android emulator)
       - /dev/kvm
+    security_opt:
+      # User namespaces for Codex's sandbox (the Codex reviewer); Docker's
+      # default seccomp profile forbids them
+      - seccomp=unconfined
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/api/health || exit 1"]
       interval: 30s
