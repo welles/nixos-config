@@ -6,6 +6,8 @@ through the QEMU guest agent in its VMs. Every command prints one JSON object.
   nixos-control status                 state of the host and of the units
   nixos-control start ACTION           diff, switch, boot, reboot, poweroff
   nixos-control log ACTION [CURSOR]    journal of the action's last run
+  nixos-control result ACTION          structured state of the action's last
+                                       run (nixos-deploy's state file)
 """
 
 import json
@@ -21,6 +23,8 @@ os.environ["PATH"] = "/run/current-system/sw/bin:/run/wrappers/bin:" + os.enviro
 ACTIONS = ("diff", "switch", "boot")
 POWER = ("reboot", "poweroff")
 LOG_LIMIT = 2000
+# nixos-deploy's state file of the action's last run
+RUN_STATE = "/run/nixos-control/run-{}.json"
 # Stacks of modules/stacks: expected compose projects and their services
 STACKS = "/etc/docker-compose/stacks.json"
 # A stack whose unit runs for less than this still starts (pulls images)
@@ -558,6 +562,27 @@ def log(action, cursor=None):
     return {"lines": lines, "cursor": cursor, "more": more, "state": unit_state(action)}
 
 
+def result(action):
+    """nixos-deploy's state of the action's last run; null while a new run
+    has not written its own yet (the file still belongs to an earlier one)"""
+    state = unit_state(action)
+    invocation = (run(["systemctl", "show", unit(action), "-p", "InvocationID", "--value"]) or "").strip()
+    try:
+        data = json.loads(read(RUN_STATE.format(action)) or "null")
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not invocation or data.get("invocation") != invocation.replace("-", ""):
+        return {"state": state, "run": None}
+    if data.get("status") == "running" and state["status"] != "running":
+        # The unit ended without the runner noticing (killed, crashed)
+        data["status"] = "failed"
+        data["error"] = data.get("error") or "Der Lauf wurde abgebrochen"
+        for phase in data.get("phases", []):
+            if phase.get("status") == "running":
+                phase["status"] = "failed"
+    return {"state": state, "run": data}
+
+
 def main(args):
     if args == ["status"]:
         return status()
@@ -565,6 +590,8 @@ def main(args):
         return start(args[1])
     if len(args) in (2, 3) and args[0] == "log" and args[1] in ACTIONS:
         return log(args[1], args[2] if len(args) == 3 else None)
+    if len(args) == 2 and args[0] == "result" and args[1] in ACTIONS:
+        return result(args[1])
     print(__doc__, file=sys.stderr)
     sys.exit(2)
 

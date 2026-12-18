@@ -1,6 +1,7 @@
-# The `nixos-diff` command (nixos-diff.sh) for a flake reference; shared by
-# this module and modules/nixos-control. Not a module: call it with
-# `import ./nixos-diff.nix {inherit pkgs; flake = "...#host";}`.
+# The `nixos-diff` command (nixos-diff.sh) for a flake reference. Not a
+# module: call it with `import ./nixos-diff.nix {inherit pkgs; flake = "...#host";}`.
+# modules/nixos-control has its own diff (nixos-deploy.py) for the control
+# center, with the same recommendation rules.
 {
   pkgs,
   flake,

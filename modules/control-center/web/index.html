@@ -239,6 +239,100 @@
   pre.log::-webkit-scrollbar { width: 10px; }
   pre.log::-webkit-scrollbar-thumb { background: #262d39; border-radius: 10px; border: 2px solid #07090c; }
 
+  details.raw > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: 12.5px; font-weight: 550; }
+  details.raw > summary::-webkit-details-marker { display: none; }
+  details.raw > summary .chevron { color: var(--text-3); transition: transform .15s; }
+  details.raw[open] > summary .chevron { transform: rotate(180deg); }
+  details.raw[open] > summary { margin-bottom: 10px; }
+  details.raw > summary:hover { color: var(--text-2); }
+
+  /* --- run of diff, switch, boot --- */
+  .run { display: flex; flex-direction: column; gap: 14px; }
+  .run:empty { display: none; }
+  .run-head { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
+  .run-head .muted { font-size: 12.5px; }
+  .run-head .spacer { flex: 1; }
+  .phases { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 0; padding: 2px 0; }
+  .phase { display: flex; align-items: center; gap: 7px; padding: 6px 11px 6px 8px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-3); font-size: 12.5px; color: var(--text-3); white-space: nowrap; flex: none; }
+  .phase .mark { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--border-strong); flex: none; }
+  .phase .mark svg.icon { width: 12px; height: 12px; stroke-width: 3; }
+  .phase .t { color: var(--text-3); font-size: 11.5px; }
+  .phase.done { color: var(--text-2); }
+  .phase.done .mark { border-color: transparent; background: var(--ok-soft); color: var(--ok); }
+  .phase.running { color: var(--text); border-color: rgba(240, 180, 60, .4); background: var(--warn-soft); }
+  .phase.running .mark { border: 0; color: var(--warn); }
+  .phase.failed { color: var(--bad); border-color: rgba(242, 103, 107, .4); background: var(--bad-soft); }
+  .phase.failed .mark { border-color: transparent; background: var(--bad-soft); color: var(--bad); }
+  .phase.skipped { opacity: .5; text-decoration: line-through; }
+  .phase-link { width: 14px; height: 1px; background: var(--border-strong); flex: none; }
+  .live-panel { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 10px; background: var(--surface-3); border: 1px solid var(--border); }
+  .live-panel .what { display: flex; align-items: center; gap: 10px; font-weight: 550; }
+  .live-panel .what .spinner { color: var(--warn); }
+  .live-panel .detail { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meters { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .pmeter .top { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
+  .pmeter .top .label { color: var(--text-3); }
+  .pmeter .top .v { margin-left: auto; color: var(--text-2); white-space: nowrap; }
+  .pmeter .bar { margin-top: 6px; }
+  .pmeter .sub { margin-top: 4px; font-size: 11.5px; color: var(--text-3); }
+  .jobs { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .job { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 7px 10px; font-size: 12.5px; background: var(--surface-2); }
+  .job + .job { border-top: 1px solid var(--border); }
+  .job .spinner { width: 11px; height: 11px; color: var(--text-3); }
+  .job .name { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .job .side { color: var(--text-3); font-size: 11.5px; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+  .job .side .bar { width: 70px; margin: 0; height: 4px; }
+  .job .line { grid-column: 2 / -1; font-family: var(--mono); font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kind-tag { display: inline-block; padding: 0 6px; margin-right: 6px; border-radius: 4px; font-family: system-ui, sans-serif; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; vertical-align: 1px; }
+  .kind-tag.build { color: #c6b8ff; background: rgba(143, 125, 255, .15); }
+  .kind-tag.fetch { color: var(--accent); background: var(--accent-soft); }
+  .reasons { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .reasons li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--text-2); }
+  .reasons li .tag { flex: none; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; padding: 1px 6px; border-radius: 4px; }
+  .reasons li .tag.boot { color: var(--bad); background: var(--bad-soft); }
+  .reasons li .tag.reboot { color: var(--warn); background: var(--warn-soft); }
+  .reasons li .tag.note { color: var(--text-2); background: rgba(255, 255, 255, .06); }
+  .reasons li .units { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .unit { display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border-radius: 6px; font: 11.5px var(--mono); color: var(--text-2); background: var(--surface-3); border: 1px solid var(--border-strong); white-space: nowrap; }
+  .unit.warn { color: var(--warn); border-color: rgba(240, 180, 60, .3); background: var(--warn-soft); }
+  .unit.bad { color: var(--bad); border-color: rgba(242, 103, 107, .3); background: var(--bad-soft); }
+  .unit.ok { color: var(--ok); border-color: rgba(62, 207, 142, .25); background: var(--ok-soft); }
+  .stat.compact .value { font-size: 17px; }
+  .stat .value .up { color: var(--warn); } .stat .value .down { color: var(--ok); }
+  .pkgs { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .pkgs table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .pkgs td { padding: 7px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+  .pkgs tr:first-child td { border-top: 0; }
+  .pkgs tr:nth-child(even) td { background: rgba(255, 255, 255, .015); }
+  .pkgs td.name { font-family: var(--mono); font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
+  .pkgs td.name .chip { margin-left: 6px; vertical-align: 1px; height: 17px; padding: 0 6px; font-size: 10.5px; font-family: system-ui, sans-serif; }
+  .pkgs td.ver { font-family: var(--mono); font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+  .pkgs td.ver .old { color: var(--text-3); }
+  .pkgs td.ver .arrow { margin: 0 6px; color: var(--text-3); }
+  .pkgs td.ver .arrow.up { color: var(--ok); } .pkgs td.ver .arrow.down { color: var(--warn); }
+  .pkgs td.ver .added { color: var(--ok); } .pkgs td.ver .removed { color: var(--bad); text-decoration: line-through; }
+  .pkgs td.size { text-align: right; white-space: nowrap; color: var(--text-3); font-size: 11.5px; }
+  .pkgs .more { display: flex; justify-content: center; padding: 6px; border-top: 1px solid var(--border); background: var(--surface-2); }
+  .pkgs .none { padding: 12px; color: var(--text-3); font-size: 12.5px; background: var(--surface-3); }
+  .pkg-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pkg-tools .segmented { max-width: 100%; overflow-x: auto; }
+  .pkg-tools .segmented button { height: 26px; padding: 0 10px; font-size: 12px; flex: none; }
+  .pkg-tools .segmented button .n { color: var(--text-3); font-weight: 500; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text-3); font-size: 12px; font-weight: 550; cursor: pointer; }
+  .toggle[aria-pressed=true] { color: var(--accent); border-color: rgba(110, 159, 255, .4); background: var(--accent-soft); }
+  .unit-groups .row { grid-template-columns: 170px 1fr; align-items: start; font-size: 12.5px; }
+  .unit-groups .row .label { color: var(--text-2); padding-top: 2px; display: flex; align-items: center; gap: 7px; }
+  .unit-groups .row .units { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  details.sub > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 12.5px; color: var(--text-2); background: var(--surface-3); }
+  details.sub > summary::-webkit-details-marker { display: none; }
+  details.sub > summary .chevron { margin-left: auto; color: var(--text-3); transition: transform .15s; }
+  details.sub[open] > summary .chevron { transform: rotate(180deg); }
+  details.sub .list { max-height: 320px; overflow: auto; border-top: 1px solid var(--border); }
+  details.sub .list > div { display: flex; gap: 10px; padding: 5px 12px; font: 12px var(--mono); color: var(--text-2); }
+  details.sub .list > div > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  details.sub .list > div > span + span { color: var(--text-3); font-family: system-ui, sans-serif; font-size: 11.5px; white-space: nowrap; }
+  .alert pre { margin: 8px 0 0; max-height: 300px; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; color: var(--text); }
+
   .empty { display: flex; align-items: center; gap: 12px; padding: 6px 0; color: var(--text-2); }
   .empty .avatar { color: var(--text-3); background: var(--surface-3); border-color: var(--border-strong); width: 36px; height: 36px; }
 
@@ -266,6 +360,10 @@
     .svc-detail .wide { display: none; }
     pre.log { height: 280px; }
     .action-groups { flex-direction: column; }
+    .unit-groups .row { grid-template-columns: 1fr; gap: 6px; }
+    .pkgs td.size { display: none; }
+    .phases { gap: 6px; }
+    .phase-link { display: none; }
   }
 </style>
 </head>
@@ -361,6 +459,12 @@ const ICONS = {
   chevron: "M6 9l6 6 6-6",
   external: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
   history: "M3 3v5h5M3.05 13A9 9 0 1 0 6 5.3L3 8M12 7v5l4 2",
+  tick: "M20 6 9 17l-5-5",
+  x: "M18 6 6 18M6 6l12 12",
+  package: "M16.5 9.4 7.5 4.2M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7zM3.3 7 12 12l8.7-5M12 22V12",
+  cog: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  hammer: "M15 12l-8.5 8.5a2.1 2.1 0 0 1-3-3L12 9M17.6 15 22 10.6M20.9 11.7l-1.3-1.3a2 2 0 0 1-.6-1.4V7.9l-2.3-2.3a5.5 5.5 0 0 0-3.9-1.6H10l.9.8a6 6 0 0 1 1.9 4.3V10l2 2h1.2a2 2 0 0 1 1.4.6l1.3 1.3",
 };
 
 function icon(name) {
@@ -527,7 +631,7 @@ async function act(target, action) {
   refresh();
 }
 
-// --- log -----------------------------------------------------------------
+// --- runs of diff, switch, boot ------------------------------------------
 
 // The action that ran last (a running one first), or null if none ever ran
 function latestAction(actions) {
@@ -547,32 +651,58 @@ function logIsOpen(card, actions) {
   return latest !== null && isFresh(actions[latest]);
 }
 
+// Shows the action's last run: its structured state, and its journal once
+// the raw log is opened
 function selectLog(id, action, reset = false) {
   const card = cards.get(id);
   if (card.log.action !== action || reset) {
     card.log = { action, cursor: null, lines: [], invocationStart: null, loaded: false };
     card.pre.replaceChildren();
-    card.recommendation.replaceChildren();
+    card.terminalHead.replaceChildren();
+    card.run = { action, data: null, state: null, loaded: false, error: null };
+    card.ui = { pkgFilter: "changed", pkgSelected: false, pkgAll: false, open: new Set() };
+    card.runView.replaceChildren();
   }
   for (const [name, button] of Object.entries(card.tabs)) button.classList.toggle("active", name === action);
-  loadLog(id);
+  loadResult(id);
+  if (card.raw.open) loadLog(id);
 }
 
-// One load per card at a time; a request for another load while one runs
-// (tab switch, reset) is queued and runs right after it. Each load works on
-// the log object it started with and stops once the card shows another one.
-async function loadLog(id) {
-  const card = cards.get(id);
-  if (card.logLoading) { card.logPending = true; return; }
-  card.logLoading = true;
-  try {
-    do {
-      card.logPending = false;
-      await loadLogOnce(id, card);
-    } while (card.logPending);
-  } finally {
-    card.logLoading = false;
+// One load per card at a time (for the run and for the raw log each); a
+// request for another load while one runs is queued and runs right after it
+function singleFlight(flag) {
+  return async (id, once) => {
+    const card = cards.get(id);
+    if (card[flag]) { card[`${flag}Pending`] = true; return; }
+    card[flag] = true;
+    try {
+      do {
+        card[`${flag}Pending`] = false;
+        await once(id, card);
+      } while (card[`${flag}Pending`]);
+    } finally {
+      card[flag] = false;
+    }
+  };
+}
+const resultFlight = singleFlight("resultLoading");
+const logFlight = singleFlight("logLoading");
+const loadResult = id => resultFlight(id, loadResultOnce);
+const loadLog = id => logFlight(id, loadLogOnce);
+
+async function loadResultOnce(id, card) {
+  const run = card.run;
+  const result = await api(`/api/result?${new URLSearchParams({ target: id, action: run.action })}`);
+  if (card.run !== run) return;
+  run.loaded = true;
+  if (result.ok === false) run.error = result.error || "Ergebnis nicht lesbar";
+  else Object.assign(run, { error: null, data: result.run ?? null, state: result.state ?? null });
+  // Nothing structured to show (a VM with an older nixos-control, a run from
+  // before nixos-deploy): the raw log instead
+  if (!run.data && !card.rawChosen && run.state?.status !== "running" && (run.error || run.state?.started)) {
+    card.raw.open = true;
   }
+  renderRun(card);
 }
 
 async function loadLogOnce(id, card) {
@@ -593,7 +723,6 @@ async function loadLogOnce(id, card) {
     if (log.loaded && started !== log.invocationStart) {
       log = card.log = { action, cursor: null, lines: [], invocationStart: started, loaded: false };
       card.pre.replaceChildren();
-      card.recommendation.replaceChildren();
       continue;
     }
     log.invocationStart = started;
@@ -605,7 +734,6 @@ async function loadLogOnce(id, card) {
   }
   if (!card.pre.childNodes.length) card.pre.append(el("span", { class: "muted" }, `${ACTION_LABELS[action]} wurde noch nie ausgeführt.`));
   renderLogHead(card);
-  renderRecommendation(card);
 }
 
 function appendLog(card, lines) {
@@ -617,67 +745,377 @@ function appendLog(card, lines) {
     const row = el("div", { class: line.priority <= 3 ? "err" : "" });
     row.append(ansi(line.message));
     fragment.append(row);
-    card.log.lines.push(line.message);
   }
   card.pre.append(fragment);
   if (atBottom) card.pre.scrollTop = card.pre.scrollHeight;
 }
 
-// nixos-diff's verdict, outdated once it is old or a switch or boot ran after it
-function renderRecommendation(card) {
-  if (card.log.action !== "diff") { card.recommendation.replaceChildren(); return; }
-  const all = card.log.lines;
-  const verdict = all.filter(l => l.startsWith("=>") || l.startsWith("No changes"));
-  if (!all.some(l => l.includes("=== Recommendation ===")) && !verdict.length) { card.recommendation.replaceChildren(); return; }
-  const text = verdict.join("\n").replace(/\x1b\[[0-9;]*m/g, "").replace(/^=>\s*/gm, "");
-  // Red: unknown outcome; green: safe switch or nothing to do; yellow: anything
-  // else (boot and reboot, a pending reboot, switch with notes)
-  const arrows = verdict.filter(l => l.startsWith("=>")).join("\n");
-  const kind = /=> Unknown/.test(arrows) ? "bad"
-    : /nh-switch is safe/.test(arrows) || (!arrows && /^No changes/.test(text)) ? "ok"
-    : "";
-  const actions = card.target?.status?.actions ?? {};
-  // The run whose lines are shown; it may lag behind the newest one until reloaded
-  const diff = card.log.state ?? actions.diff ?? {};
-  const current = diff.started === actions.diff?.started;
-  const deployedAfter = ["switch", "boot"].some(a => (actions[a]?.started ?? 0) > (diff.started ?? 0));
-  const stale = !current || (diff.status !== "running" && (deployedAfter || !isFresh(diff)));
-  const head = [
-    "Empfehlung",
-    el("span", { class: "chip small", style: "margin-left: auto" }, stale ? (!current ? "veraltet · neuerer Diff wird geladen" : deployedAfter ? "veraltet · danach wurde deployt" : `veraltet · ${ago(diff.finished)}`) : ago(diff.finished)),
-  ];
-  const box = alert(kind, kind === "ok" ? "check" : kind === "bad" ? "error" : "info", head, text);
-  box.querySelector(".text")?.style.setProperty("white-space", "pre-wrap");
-  if (stale) box.classList.add("stale");
-  // Offer the deployment the diff recommends, as long as the diff is current
-  const offer = !stale && diff.status === "succeeded" && card.target ? deployOffer(arrows) : null;
-  if (offer) {
-    const busy = card.busy || Object.values(actions).some(a => a.status === "running");
-    box.querySelector(".body").append(el("div", { class: "cta" },
-      actionButton(offer.primary, offer.primary === "switch" ? "Jetzt Switch ausführen" : "Boot ausführen", () => act(card.target, offer.primary), { kind: "primary", disabled: busy }),
-      offer.secondary ? actionButton(offer.secondary, "Trotzdem Switch", () => act(card.target, offer.secondary), { disabled: busy }) : null,
-      offer.primary === "boot" ? el("span", { class: "muted" }, "danach neu starten") : null));
+function renderLogHead(card) {
+  const state = card.log.state;
+  const parts = [icon("terminal"), `journalctl -u nixos-control-${card.log.action}`, el("span", { class: "spacer" })];
+  if (state?.status === "running") parts.push(el("span", { class: "warn", style: "display: inline-flex; align-items: center; gap: 6px" }, el("span", { class: "spinner" }), "läuft"));
+  else if (state?.started) {
+    const [text, kind] = ACTION_STATES[state.status] ?? ["", ""];
+    parts.push(el("span", { class: kind }, text), el("span", {}, `· ${date(state.finished ?? state.started)}`));
   }
-  card.recommendation.replaceChildren(box);
+  card.terminalHead.replaceChildren(...parts);
 }
 
-// What nixos-diff's verdict suggests: {primary, secondary} or null
-function deployOffer(arrows) {
-  if (/nh-switch is (safe|fine)/.test(arrows)) return { primary: "switch" };
-  if (/A reboot is needed anyway/.test(arrows)) return { primary: "boot", secondary: "switch" };
-  if (/=> nh-boot/.test(arrows)) return { primary: "boot" };
+// --- run view ------------------------------------------------------------
+
+const PHASE_LABELS = {
+  evaluate: "Auswerten", build: "Bauen & Laden", compare: "Vergleichen",
+  check: "Prüfen", activate: "Aktivieren", bootloader: "Bootloader",
+};
+const PHASE_WORK = {
+  evaluate: "Konfiguration wird ausgewertet …",
+  build: "Pakete werden geladen und gebaut …",
+  compare: "Pakete werden mit dem laufenden System verglichen …",
+  check: "Dienständerungen werden geprüft (dry-activate) …",
+  activate: "Neue Konfiguration wird aktiviert …",
+  bootloader: "Boot-Eintrag wird geschrieben …",
+};
+// Unit changes: [key, label for diff (would), label for switch (did), unit kind]
+const UNIT_GROUPS = [
+  ["restart", "Würden neu gestartet", "Neu gestartet", ""],
+  ["stop", "Würden gestoppt", "Gestoppt", ""],
+  ["start", "Würden gestartet", "Gestartet", ""],
+  ["reload", "Würden neu geladen", "Neu geladen", ""],
+  ["started", "Neu gestartet", "Neue Units gestartet", "ok"],
+  ["skipped", "Nicht neu gestartet", "Nicht neu gestartet", "warn"],
+  ["failed", "Fehlgeschlagen", "Fehlgeschlagen", "bad"],
+];
+const CRITICAL_UNITS = /^(display-manager|NetworkManager|sshd|systemd-logind|wpa_supplicant|iwd|tailscaled|docker)\.service$/;
+const VERDICTS = {
+  switch: ["ok", "check", "Switch ist sicher", "Keine Warnungen: die neue Konfiguration kann sofort aktiviert werden."],
+  "switch-notes": ["ok", "check", "Switch ist möglich", "Die Hinweise unten beachten."],
+  "boot-recommended": ["", "info", "Boot und Neustart empfohlen", "Ein Neustart ist ohnehin nötig, Boot und Neustart ist der sauberere Weg. Switch geht auch, die Änderungen unten wirken aber erst nach einem Neustart."],
+  boot: ["", "alert", "Boot und danach neu starten", "Ein Switch würde fehlschlagen oder das System inkonsistent hinterlassen."],
+  unknown: ["bad", "error", "Unbekannt", "dry-activate ist fehlgeschlagen, die Dienständerungen wurden nicht geprüft. Fehler im Log beheben und Diff erneut ausführen."],
+  none: ["ok", "check", "Keine Änderungen", "Die neue Konfiguration ist identisch mit der laufenden."],
+};
+
+function seconds(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} Min ${s % 60} s`;
+  return duration(s);
+}
+
+function size(n) {
+  if (n === null || n === undefined) return "–";
+  const abs = Math.abs(n);
+  if (abs >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GiB`;
+  if (abs >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MiB`;
+  if (abs >= 1024) return `${Math.round(n / 1024)} KiB`;
+  return `${n} B`;
+}
+
+function signedSize(n) {
+  return n > 0 ? `+${size(n)}` : n < 0 ? `−${size(-n)}` : "±0";
+}
+
+function percentOf(done, expected) {
+  return expected ? Math.min(100, done / expected * 100) : 0;
+}
+
+function unitChip(name, kind = "") {
+  return el("span", { class: `unit ${kind || (CRITICAL_UNITS.test(name) ? "warn" : "")}`, title: CRITICAL_UNITS.test(name) ? "Unterbricht Desktop-Sitzung, Netzwerk, SSH oder Container" : null }, name);
+}
+
+// <details> whose open state survives re-rendering
+function keptDetails(card, key, cls, summary, ...content) {
+  const node = el("details", { class: cls, open: card.ui.open.has(key) }, el("summary", {}, summary, el("span", { class: "chevron" }, icon("chevron"))), ...content);
+  node.addEventListener("toggle", () => { if (node.open) card.ui.open.add(key); else card.ui.open.delete(key); });
+  return node;
+}
+
+function renderRun(card) {
+  const run = card.run;
+  if (!run?.loaded) {
+    card.runView.replaceChildren(el("div", { class: "empty" }, el("span", { class: "spinner" }), "Lade Ergebnis …"));
+    return;
+  }
+  const data = run.data, state = run.state;
+  const label = ACTION_LABELS[run.action];
+  let parts;
+  if (run.error) {
+    parts = [alert("info", "info", "Keine strukturierte Ausgabe", `${run.error.split("\n")[0]} – die Rohausgabe unten zeigt das Log.`)];
+  } else if (!data) {
+    if (state?.status === "running") parts = [el("div", { class: "empty" }, el("span", { class: "spinner" }), `${label} startet …`)];
+    else if (state?.started) parts = [alert("info", "info", "Keine strukturierte Ausgabe", `Dieser Lauf (${date(state.finished ?? state.started)}) hat noch keine strukturierten Daten aufgezeichnet. Die Rohausgabe unten zeigt sein Log.`)];
+    else parts = [el("div", { class: "empty" }, el("div", { class: "avatar" }, icon(run.action)), el("div", {}, `${label} wurde noch nie ausgeführt.`))];
+  } else {
+    parts = runParts(card, data);
+  }
+  card.runView.replaceChildren(...parts.filter(Boolean));
+}
+
+function runParts(card, data) {
+  const running = data.status === "running";
+  const phase = data.phases.find(p => p.status === "running");
+  const sys = data.system;
+  const revision = sys?.new?.revision;
+  const head = el("div", { class: "run-head" },
+    running ? el("span", { class: "chip warn" }, el("span", { class: "spinner" }), "läuft")
+      : chip(data.status === "succeeded" ? "erfolgreich" : "fehlgeschlagen", data.status === "succeeded" ? "ok" : "bad"),
+    el("span", { class: "muted" }, running ? `seit ${seconds(now() - data.started)}` : `${date(data.finished)} · Dauer ${seconds(data.finished - data.started)}`),
+    el("span", { class: "spacer" }),
+    revision ? el("a", { class: "commit mono", href: REPO + revision.replace(/-dirty$/, ""), target: "_blank", rel: "noopener", title: "Commit der neuen Konfiguration" }, revision.slice(0, 7), icon("external")) : null,
+    sys?.new?.version ? el("span", { class: "muted" }, `NixOS ${sys.new.version.split(" ")[0]}`) : null);
+
+  const phases = el("div", { class: "phases" }, data.phases.flatMap((p, i) => {
+    const mark = p.status === "running" ? el("span", { class: "mark" }, el("span", { class: "spinner" }))
+      : p.status === "done" ? el("span", { class: "mark" }, icon("tick"))
+      : p.status === "failed" ? el("span", { class: "mark" }, icon("x"))
+      : el("span", { class: "mark" });
+    const time = p.started && p.status !== "skipped" ? seconds((p.finished ?? now()) - p.started) : null;
+    const node = el("div", { class: `phase ${p.status}` }, mark, PHASE_LABELS[p.id] ?? p.id, time ? el("span", { class: "t" }, time) : null);
+    return i ? [el("span", { class: "phase-link" }), node] : [node];
+  }));
+
+  return [
+    head,
+    phases,
+    data.error ? el("div", { class: "alert bad" }, icon("error"), el("div", { class: "body" },
+      el("div", { class: "head" }, `${PHASE_LABELS[data.phases.find(p => p.status === "failed")?.id] ?? ""} fehlgeschlagen`.trim()),
+      el("pre", {}, data.error))) : null,
+    data.warnings?.length ? alert("", "alert", data.warnings.length === 1 ? "Warnung" : `${data.warnings.length} Warnungen`, el("span", { style: "white-space: pre-wrap" }, data.warnings.join("\n"))) : null,
+    running && phase ? livePanel(data, phase) : null,
+    outcome(card, data),
+    summaryStats(data),
+    data.packages ? packagesSection(card, data.packages) : null,
+    data.activation ? unitsSection(data) : null,
+    buildLists(card, data),
+  ];
+}
+
+function livePanel(data, phase) {
+  const p = data.progress;
+  const panel = el("div", { class: "live-panel" }, el("div", { class: "what" }, el("span", { class: "spinner" }), PHASE_WORK[phase.id] ?? phase.id));
+  if (phase.id === "evaluate" && p?.evalText) panel.append(el("div", { class: "detail", title: p.evalText }, p.evalText));
+  if (phase.id !== "build" || !p) return panel;
+
+  const meters = [];
+  const paths = p.paths, builds = p.builds;
+  if (paths.expected || p.fetchPlan) {
+    const expected = Math.max(p.download.expected, p.fetchPlan?.download ?? 0);
+    meters.push(el("div", { class: "pmeter" },
+      el("div", { class: "top" }, el("span", { class: "label" }, "Herunterladen"), el("span", { class: "v" }, `${paths.done} / ${Math.max(paths.expected, p.fetchPlan?.count ?? 0)} Pfade`)),
+      bar(percentOf(p.download.done, expected), "ok"),
+      el("div", { class: "sub" }, `${size(p.download.done)} von ${size(expected)}`, p.unpacked.expected ? ` · entpackt ${size(p.unpacked.done)} von ${size(p.unpacked.expected)}` : "")));
+  }
+  if (builds.expected || p.plannedBuilds?.length) {
+    const expected = Math.max(builds.expected, p.plannedBuilds?.length ?? 0);
+    meters.push(el("div", { class: "pmeter" },
+      el("div", { class: "top" }, el("span", { class: "label" }, "Bauen"), el("span", { class: "v" }, `${builds.done} / ${expected} Derivationen`)),
+      bar(percentOf(builds.done, expected), builds.failed ? "bad" : ""),
+      el("div", { class: "sub" }, builds.running ? `${builds.running} laufen gerade` : "wartet", builds.failed ? ` · ${builds.failed} fehlgeschlagen` : "")));
+  }
+  if (meters.length) panel.append(el("div", { class: "meters" }, meters));
+  else panel.append(el("div", { class: "detail" }, "Prüft, was gebaut und geladen werden muss …"));
+
+  if (p.running?.length) {
+    panel.append(el("div", { class: "jobs" }, p.running.map(job => el("div", { class: "job" },
+      el("span", { class: "spinner" }),
+      el("span", { class: "name", title: job.name }, el("span", { class: `kind-tag ${job.kind}` }, job.kind === "build" ? "Build" : "Download"), job.name),
+      job.kind === "fetch"
+        ? el("span", { class: "side" }, job.expected ? bar(percentOf(job.done, job.expected)) : null, job.expected ? `${size(job.done)} / ${size(job.expected)}` : size(job.done))
+        : el("span", { class: "side" }, job.phase ?? "", ` ${seconds(now() - job.started)}`),
+      job.kind === "build" && job.line ? el("span", { class: "line", title: job.line }, job.line) : null)),
+      p.moreRunning ? el("div", { class: "job" }, el("span"), el("span", { class: "muted" }, `und ${p.moreRunning} weitere`), el("span")) : null));
+  }
+  return panel;
+}
+
+function reasonList(rec) {
+  const items = [
+    ...rec.boot.map(r => ["boot", "Boot", r]),
+    ...rec.reboot.map(r => ["reboot", "Neustart", r]),
+    ...rec.notes.map(r => ["note", "Hinweis", r]),
+  ];
+  if (!items.length) return null;
+  return el("ul", { class: "reasons" }, items.map(([cls, tag, r]) => el("li", {},
+    el("span", { class: `tag ${cls}` }, tag),
+    el("div", {}, r.text, r.units?.length ? el("div", { class: "units" }, r.units.map(u => unitChip(u))) : null))));
+}
+
+// The diff's recommendation, or what a switch or boot brought
+function outcome(card, data) {
+  const rec = data.recommendation;
+  const target = card.target;
+  const actions = target?.status?.actions ?? {};
+  if (data.action === "diff") {
+    if (!rec) return null;
+    let [kind, iconName, title, text] = VERDICTS[rec.verdict] ?? ["", "info", rec.verdict, ""];
+    if (rec.rebootPending) {
+      kind = "";
+      iconName = "alert";
+      text += " Ein Neustart steht aber noch aus: Kernel, initrd, Kernel-Parameter oder Module unterscheiden sich vom gebooteten System.";
+    }
+    // Outdated once it is old or a switch or boot ran after it
+    const diff = card.run.state ?? actions.diff ?? {};
+    const current = diff.started === actions.diff?.started;
+    const deployedAfter = ["switch", "boot"].some(a => (actions[a]?.started ?? 0) > (diff.started ?? 0));
+    const stale = !current || (deployedAfter || !isFresh(diff));
+    const head = [title, el("span", { class: "chip small", style: "margin-left: auto" },
+      stale ? (!current ? "veraltet · neuerer Diff wird geladen" : deployedAfter ? "veraltet · danach wurde deployt" : `veraltet · ${ago(data.finished)}`) : ago(data.finished))];
+    const box = el("div", { class: `alert ${kind}` }, icon(iconName), el("div", { class: "body" },
+      el("div", { class: "head" }, head), el("div", { class: "text" }, text), reasonList(rec)));
+    if (stale) box.classList.add("stale");
+    const offer = !stale && target ? deployOffer(rec.verdict) : null;
+    if (offer) {
+      const busy = card.busy || Object.values(actions).some(a => a.status === "running");
+      box.querySelector(".body").append(el("div", { class: "cta" },
+        actionButton(offer.primary, offer.primary === "switch" ? "Jetzt Switch ausführen" : "Boot ausführen", () => act(target, offer.primary), { kind: "primary", disabled: busy }),
+        offer.secondary ? actionButton(offer.secondary, "Trotzdem Switch", () => act(target, offer.secondary), { disabled: busy }) : null,
+        offer.primary === "boot" ? el("span", { class: "muted" }, "danach neu starten") : null));
+    }
+    return box;
+  }
+  if (data.status !== "succeeded") return null;
+  const generation = data.generation ? ` · Generation ${data.generation}` : "";
+  const unchanged = data.system?.unchanged;
+  const needsReboot = rec && (rec.boot.length || rec.reboot.length);
+  let box;
+  if (data.action === "switch") {
+    box = alert(needsReboot ? "" : "ok", needsReboot ? "alert" : "check", `Switch abgeschlossen${generation}`,
+      unchanged ? "Die Konfiguration war bereits aktiv und wurde neu angewendet."
+        : needsReboot ? "Die neue Konfiguration ist aktiv, einiges wirkt aber erst nach einem Neustart:" : "Die neue Konfiguration ist aktiv.");
+  } else {
+    box = alert("ok", "check", `Boot-Standard gesetzt${generation}`, unchanged
+      ? "Die laufende Konfiguration ist jetzt der Boot-Standard."
+      : "Die neue Konfiguration wird mit dem nächsten Neustart aktiv.");
+  }
+  if (needsReboot) box.querySelector(".body").append(reasonList({ ...rec, notes: [] }));
+  // Offer the reboot that the boot (or the switch) asks for, while nothing runs
+  const rebootAction = target?.kind === "host" ? "reboot" : "vm-reboot";
+  if (target && (data.action === "boot" ? !unchanged : needsReboot) && (target.status?.nixos?.rebootReasons?.length || data.action === "boot")) {
+    const busy = card.busy || Object.values(actions).some(a => a.status === "running");
+    const later = ["switch", "boot"].some(a => a !== data.action && (actions[a]?.started ?? 0) > data.started);
+    if (!later) box.querySelector(".body").append(el("div", { class: "cta" },
+      actionButton("reboot", "Jetzt neu starten", () => act(target, rebootAction), { kind: "danger", disabled: busy })));
+  }
+  return box;
+}
+
+// What the diff's verdict suggests: {primary, secondary} or null
+function deployOffer(verdict) {
+  if (verdict === "switch" || verdict === "switch-notes") return { primary: "switch" };
+  if (verdict === "boot-recommended") return { primary: "boot", secondary: "switch" };
+  if (verdict === "boot") return { primary: "boot" };
   return null;
 }
 
-function renderLogHead(card) {
-  const state = card.log.state;
-  const parts = [icon("terminal"), `nixos-control ${card.log.action}`, el("span", { class: "spacer" })];
-  if (state?.status === "running") parts.push(el("span", { class: "warn", style: "display: inline-flex; align-items: center; gap: 6px" }, el("span", { class: "spinner" }), `läuft seit ${ago(state.started).replace("vor ", "")}`));
-  else if (state?.started) {
-    const [text, kind] = ACTION_STATES[state.status] ?? ["", ""];
-    parts.push(el("span", { class: kind }, text), el("span", {}, `· ${date(state.finished ?? state.started)} (${ago(state.finished ?? state.started)})`));
+function summaryStats(data) {
+  const pk = data.packages, b = data.build;
+  if (!pk && !b) return null;
+  const tiles = [];
+  if (pk) {
+    tiles.push(stat("package", "Aktualisiert", String(pk.counts.updated), pk.counts.rebuilt ? `${pk.counts.rebuilt} neu gebaut` : null));
+    tiles.push(stat("package", "Neu / entfernt", el("span", {}, el("span", { class: "ok" }, `+${pk.counts.added}`), el("small", {}, " / "), el("span", { class: "bad" }, `−${pk.counts.removed}`))));
+    const delta = pk.newSize - pk.oldSize;
+    tiles.push(stat("database", "Systemgröße", el("span", { class: delta > 0 ? "up" : delta < 0 ? "down" : "" }, signedSize(delta)), `${size(pk.newSize)} · ${pk.newPaths} Pfade`));
   }
-  card.terminalHead.replaceChildren(...parts);
+  if (b) {
+    tiles.push(stat("download", "Geladen", size(b.download), `${b.fetched.length} Pfade · entpackt ${size(b.unpacked)}`));
+    tiles.push(stat("hammer", "Gebaut", String(b.built.length), b.failed.length ? `${b.failed.length} fehlgeschlagen` : b.built.length ? `${seconds(b.built.reduce((s, x) => s + x.seconds, 0))} Bauzeit` : "nichts zu bauen"));
+  }
+  const node = el("div", { class: "stats" }, tiles);
+  node.querySelectorAll(".stat").forEach(s => s.classList.add("compact"));
+  return node;
+}
+
+const PKG_FILTERS = [
+  ["changed", "Geändert", e => e.kind !== "rebuilt"],
+  ["updated", "Aktualisiert", e => e.kind === "updated"],
+  ["added", "Neu", e => e.kind === "added"],
+  ["removed", "Entfernt", e => e.kind === "removed"],
+  ["rebuilt", "Neu gebaut", e => e.kind === "rebuilt"],
+];
+const PKG_LIMIT = 25;
+
+function versionCell(e) {
+  const list = v => v.filter(Boolean).join(", ");
+  if (e.kind === "added") return el("td", { class: "ver" }, el("span", { class: "added" }, list(e.new) || "neu"));
+  if (e.kind === "removed") return el("td", { class: "ver" }, el("span", { class: "removed" }, list(e.old) || "entfernt"));
+  if (e.kind === "rebuilt") return el("td", { class: "ver" }, el("span", { class: "old" }, "gleiche Version, neu gebaut"));
+  const arrow = e.direction === "up" ? "↑" : e.direction === "down" ? "↓" : "→";
+  return el("td", { class: "ver" }, el("span", { class: "old" }, list(e.old)), el("span", { class: `arrow ${e.direction ?? ""}`, title: e.direction === "up" ? "neuere Version" : e.direction === "down" ? "ältere Version" : null }, arrow), list(e.new));
+}
+
+function packagesSection(card, pk) {
+  const ui = card.ui;
+  const base = ui.pkgSelected ? pk.changes.filter(e => e.selected) : pk.changes;
+  const [, , test] = PKG_FILTERS.find(f => f[0] === ui.pkgFilter) ?? PKG_FILTERS[0];
+  const shown = base.filter(test);
+  const rows = ui.pkgAll ? shown : shown.slice(0, PKG_LIMIT);
+  const rerender = () => renderRun(card);
+  const tools = el("div", { class: "pkg-tools" },
+    el("div", { class: "segmented" }, PKG_FILTERS.map(([key, label, t]) => {
+      const n = base.filter(t).length;
+      return el("button", { type: "button", class: ui.pkgFilter === key ? "active" : "", onclick: () => { ui.pkgFilter = key; ui.pkgAll = false; rerender(); } }, label, el("span", { class: "n" }, String(n)));
+    })),
+    el("button", { type: "button", class: "toggle", "aria-pressed": String(ui.pkgSelected), title: "Nur Pakete aus environment.systemPackages", onclick: () => { ui.pkgSelected = !ui.pkgSelected; ui.pkgAll = false; rerender(); } },
+      icon("package"), "Nur installierte"));
+  const table = el("div", { class: "pkgs" },
+    rows.length ? el("table", {}, rows.map(e => el("tr", {},
+      el("td", { class: "name" }, e.name, e.selected ? el("span", { class: "chip small", title: "In environment.systemPackages" }, "installiert") : null),
+      versionCell(e),
+      el("td", { class: "size" }, e.delta ? signedSize(e.delta) : "")))) : el("div", { class: "none" }, "Keine Pakete in dieser Auswahl."),
+    shown.length > PKG_LIMIT ? el("div", { class: "more" }, el("button", { type: "button", class: "btn ghost", onclick: () => { ui.pkgAll = !ui.pkgAll; rerender(); } },
+      ui.pkgAll ? "Weniger anzeigen" : `Alle ${shown.length} anzeigen`)) : null);
+  const c = pk.counts;
+  return section("package", "Pakete", [
+    c.updated ? chip(`${c.updated} aktualisiert`, "", false) : null,
+    c.added ? chip(`${c.added} neu`, "ok", false) : null,
+    c.removed ? chip(`${c.removed} entfernt`, "bad", false) : null,
+  ], tools, table, pk.truncated ? el("div", { class: "muted", style: "font-size: 12px; margin-top: 6px" }, "Liste gekürzt") : null);
+}
+
+function unitsSection(data) {
+  const a = data.activation;
+  const dry = data.action === "diff";
+  const rows = [];
+  for (const [scope, lists, suffix] of [["system", a, ""], ["user", a.user ?? {}, " (Benutzer)"]]) {
+    for (const [key, wouldLabel, didLabel, kind] of UNIT_GROUPS) {
+      const units = lists[key] ?? [];
+      if (!units.length || (dry && key === "started")) continue;
+      rows.push(el("div", { class: "row" },
+        el("span", { class: "label" }, el("span", { class: `dot ${kind || "muted"}` }), (dry ? wouldLabel : didLabel) + suffix),
+        el("div", { class: "units" }, units.map(u => unitChip(u, kind)))));
+    }
+  }
+  if (a.systemd) rows.unshift(el("div", { class: "row" }, el("span", { class: "label" }, el("span", { class: "dot warn" }), "systemd"),
+    el("div", { class: "units" }, el("span", { class: "unit warn" }, dry ? "würde neu ausgeführt" : "neu ausgeführt"))));
+  if (a.swapStop?.length) rows.push(el("div", { class: "row" }, el("span", { class: "label" }, el("span", { class: "dot muted" }), "Swap gestoppt"),
+    el("div", { class: "units" }, a.swapStop.map(u => unitChip(u)))));
+  const running = data.status === "running";
+  if (!rows.length) {
+    if (running) return null;
+    return section("cog", "Dienste", null, el("div", { class: "rows" }, el("div", { class: "row", style: "font-size: 12.5px; color: var(--text-3)" },
+      dry ? "Keine Dienste würden gestoppt, gestartet oder neu gestartet." : data.action === "boot" ? "Boot ändert keine laufenden Dienste." : "Keine Dienste wurden gestoppt, gestartet oder neu gestartet.")));
+  }
+  const total = (lists, keys) => keys.reduce((n, k) => n + (lists?.[k]?.length ?? 0), 0);
+  const restarts = total(a, ["restart", "stop", "start", "reload"]) + total(a.user, ["restart", "stop", "start", "reload"]);
+  const failed = total(a, ["failed"]) + total(a.user, ["failed"]);
+  return section("cog", dry ? "Dienste beim Switch" : "Dienste", [
+    restarts ? chip(`${restarts} ${dry ? "betroffen" : "geändert"}`, "", false) : null,
+    failed ? chip(`${failed} fehlgeschlagen`, "bad", false) : null,
+  ], el("div", { class: "rows unit-groups" }, rows));
+}
+
+function buildLists(card, data) {
+  const b = data.build;
+  if (!b || (!b.built.length && !b.fetched.length && !b.failed.length)) return null;
+  const blocks = [];
+  if (b.failed.length) blocks.push(keptDetails(card, "failed", "sub", [el("span", { class: "dot bad" }), `Fehlgeschlagen (${b.failed.length})`],
+    el("div", { class: "list" }, b.failed.map(n => el("div", {}, el("span", {}, n))))));
+  if (b.built.length) blocks.push(keptDetails(card, "built", "sub", [icon("hammer"), `Gebaut (${b.built.length})`],
+    el("div", { class: "list" }, [...b.built].sort((x, y) => y.seconds - x.seconds).map(x => el("div", {}, el("span", {}, x.name), el("span", {}, seconds(x.seconds)))))));
+  if (b.fetched.length) blocks.push(keptDetails(card, "fetched", "sub", [icon("download"), `Geladen (${b.fetched.length} · ${size(b.download)})`],
+    el("div", { class: "list" }, [...b.fetched].sort((x, y) => y.size - x.size).map(x => el("div", {}, el("span", {}, x.name), el("span", {}, size(x.size)))))));
+  return el("div", { class: "rows" }, blocks.map(d => el("div", { style: "background: var(--surface-3)" }, d)));
 }
 
 // --- rendering -----------------------------------------------------------
@@ -692,12 +1130,16 @@ function createCard(target) {
     actions: el("div", { class: "block" }),
     logBlock: el("div", { class: "block" }),
     logBar: el("div", { class: "log-bar" }),
-    logBody: el("div", { style: "display: flex; flex-direction: column; gap: 12px" }),
+    logBody: el("div", { style: "display: flex; flex-direction: column; gap: 14px" }),
     tabs: {},
-    recommendation: el("div"),
+    runView: el("div", { class: "run" }),
     terminalHead: el("div", { class: "terminal-head" }),
     pre: el("pre", { class: "log" }),
     log: { action: null },
+    run: null,
+    ui: null,
+    // The raw log is opened by the user (or for runs without structured data)
+    rawChosen: false,
     logOpen: null,
     lastRun: undefined,
     dockerOpen: null,
@@ -712,7 +1154,12 @@ function createCard(target) {
     card.tabs[action] = el("button", { type: "button", onclick: () => selectLog(target.id, action) }, el("span", { class: "dot never" }), label);
     card.tabBar.append(card.tabs[action]);
   }
-  card.logBody.append(card.recommendation, el("div", { class: "terminal" }, card.terminalHead, card.pre));
+  card.raw = el("details", { class: "raw" },
+    el("summary", {}, icon("terminal"), "Rohausgabe (Journal)", el("span", { class: "chevron" }, icon("chevron"))),
+    el("div", { class: "terminal" }, card.terminalHead, card.pre));
+  card.raw.querySelector("summary").addEventListener("click", () => { card.rawChosen = true; });
+  card.raw.addEventListener("toggle", () => { if (card.raw.open && card.log.action) loadLog(target.id); });
+  card.logBody.append(card.runView, card.raw);
   card.logBlock.append(card.logBar, card.logBody);
   card.root.append(card.head, card.message, card.info, card.actions, card.logBlock);
   document.getElementById("targets").append(card.root);
@@ -1097,16 +1544,22 @@ function renderLog(target, card) {
   const toggle = el("button", { class: "btn ghost", type: "button", onclick: () => {
     card.logOpen = !open;
     render(card.target);
-  } }, icon("terminal"), open ? "Log ausblenden" : "Log anzeigen");
+  } }, icon("layers"), open ? "Details ausblenden" : "Details anzeigen");
   card.logBar.replaceChildren(...[el("div", { class: "summary" }, summary), open ? card.tabBar : null, toggle].filter(Boolean));
   card.logBody.hidden = !open;
 
   if (!open) return;
-  if (!card.log.action) selectLog(target.id, latest ?? "diff");
-  else if (actions[card.log.action]?.status === "running" || card.log.state?.status === "running"
+  if (!card.log.action) { selectLog(target.id, latest ?? "diff"); return; }
+  const action = card.log.action;
+  const runState = card.run?.state;
+  if (actions[action]?.status === "running" || runState?.status === "running"
     // A newer run finished between two polls (another device, a suspended page)
-    || (card.log.loaded && actions[card.log.action]?.started !== card.log.invocationStart)) loadLog(target.id);
-  else { renderLogHead(card); renderRecommendation(card); }
+    || (card.run?.loaded && actions[action]?.started !== (runState?.started ?? null))) {
+    loadResult(target.id);
+    if (card.raw.open) loadLog(target.id);
+  } else {
+    renderRun(card);
+  }
 }
 
 function render(target) {
@@ -1144,12 +1597,14 @@ async function refresh() {
 }
 
 
-// Status every 5 s; the log of a running action every second
+// Status every 5 s; a running action's state (and its raw log, if open) every second
 refresh();
 setInterval(refresh, 5000);
 setInterval(() => {
   for (const [id, card] of cards) {
-    if (card.log.state?.status === "running" && !card.logBody.hidden) loadLog(id);
+    if (card.logBody.hidden || !card.run) continue;
+    if (card.run.state?.status === "running" || card.run.data?.status === "running") loadResult(id);
+    if (card.raw.open && card.log.state?.status === "running") loadLog(id);
   }
 }, 1000);
 </script>

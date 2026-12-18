@@ -59,6 +59,9 @@ if ! DRY=$("${SUDO[@]}" "$RESULT/bin/switch-to-configuration" dry-activate 2>&1)
 fi
 echo "$DRY"
 
+# The same rules as recommend() in modules/nixos-control/nixos-deploy.py
+# (the control center's diff); change both together.
+
 # Reasons that make `switch` fail or leave the system half-updated.
 boot_reasons=()
 # Reasons that need a reboot to take effect but don't hurt a `switch`.

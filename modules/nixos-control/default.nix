@@ -1,11 +1,18 @@
 # NixOS control units
 #
 # Lets the control center (modules/control-center) update and restart this
-# host without a login: `nixos-diff`, `nh os switch` and `nh os boot` of the
-# flake on GitHub run as the oneshot units nixos-control-{diff,switch,boot}
-# as root, and the command `nixos-control` (nixos-control.py, root only)
-# reports the host's state, starts these units, reboots or powers off and
-# returns the journal of an action's last run as JSON.
+# host without a login: diff, switch and boot of the flake on GitHub run as
+# the oneshot units nixos-control-{diff,switch,boot} as root, and the command
+# `nixos-control` (nixos-control.py, root only) reports the host's state,
+# starts these units, reboots or powers off and returns an action's last run
+# as JSON: its structured state and its journal.
+#
+# The units run `nixos-deploy` (nixos-deploy.py), which does what
+# `nixos-diff`, `nh os switch` and `nh os boot` do (build, package diff,
+# dry-activate and recommendation, profile and switch-to-configuration), but
+# records each step as data in /run/nixos-control/run-ACTION.json: phases,
+# build and download progress from Nix's internal-json log, package changes,
+# unit changes and the recommendation. The page shows them as such.
 #
 # The control center calls `nixos-control` directly on its own host and
 # through the QEMU guest agent in its VMs, so a VM only needs this module and
@@ -22,11 +29,13 @@
   ...
 }: let
   flake = "github:welles/nixos-config#${hostname}";
+  toplevel = "github:welles/nixos-config#nixosConfigurations.${hostname}.config.system.build.toplevel";
 
-  nixosDiff = import ../nixos-tools/nixos-diff.nix {inherit pkgs flake;};
+  nixosDeploy = pkgs.writers.writePython3Bin "nixos-deploy" {
+    flakeIgnore = ["E501"];
+  } (builtins.readFile ./nixos-deploy.py);
 
-  # As root and without elevation; no progress monitor (rom) in the journal
-  nh = action: "${lib.getExe pkgs.nh} os ${action} ${flake} --elevation-strategy none --no-rom -- --refresh";
+  deploy = action: "${lib.getExe nixosDeploy} ${action} ${toplevel}";
 
   nixosControl = pkgs.writers.writePython3Bin "nixos-control" {
     flakeIgnore = ["E501"];
@@ -51,8 +60,8 @@ in {
   environment.systemPackages = [nixosControl];
 
   systemd.services = {
-    nixos-control-diff = actionUnit "Show what a switch to ${flake} would change" (lib.getExe nixosDiff);
-    nixos-control-switch = actionUnit "Switch to ${flake}" (nh "switch");
-    nixos-control-boot = actionUnit "Make ${flake} the boot default" (nh "boot");
+    nixos-control-diff = actionUnit "Show what a switch to ${flake} would change" (deploy "diff");
+    nixos-control-switch = actionUnit "Switch to ${flake}" (deploy "switch");
+    nixos-control-boot = actionUnit "Make ${flake} the boot default" (deploy "boot");
   };
 }
