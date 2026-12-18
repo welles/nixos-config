@@ -847,7 +847,7 @@ function renderRun(card, force = true) {
   const data = run.data, state = run.state;
   const label = ACTION_LABELS[run.action];
   let parts;
-  if (run.error) {
+  if (run.error && !data) {
     parts = [alert("info", "info", "Keine strukturierte Ausgabe", `${run.error.split("\n")[0]} – die Rohausgabe unten zeigt das Log.`)];
   } else if (!data) {
     if (state?.status === "running") parts = [el("div", { class: "empty" }, el("span", { class: "spinner" }), `${label} startet …`)];
@@ -855,6 +855,9 @@ function renderRun(card, force = true) {
     else parts = [el("div", { class: "empty" }, el("div", { class: "avatar" }, icon(run.action)), el("div", {}, `${label} wurde noch nie ausgeführt.`))];
   } else {
     parts = runParts(card, data);
+    // A failed poll (e.g. the web server restarts during a switch): keep the
+    // last state and say so
+    if (run.error) parts.unshift(el("div", { class: "muted", style: "font-size: 12.5px" }, `Aktualisierung fehlgeschlagen: ${run.error.split("\n")[0]} – zeigt den letzten bekannten Stand.`));
   }
   card.runView.replaceChildren(...parts.filter(Boolean));
 }
