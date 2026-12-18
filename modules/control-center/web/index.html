@@ -693,11 +693,22 @@ const loadLog = id => logFlight(id, loadLogOnce);
 
 async function loadResultOnce(id, card) {
   const run = card.run;
-  const result = await api(`/api/result?${new URLSearchParams({ target: id, action: run.action })}`);
+  const query = new URLSearchParams({ target: id, action: run.action });
+  // The final lists of this run are here already: the server leaves them out
+  if (run.data?.phases?.some(p => p.id === "compare" && p.status === "done")) query.set("since", String(run.data.started));
+  const result = await api(`/api/result?${query}`);
   if (card.run !== run) return;
   run.loaded = true;
   if (result.ok === false) run.error = result.error || "Ergebnis nicht lesbar";
-  else Object.assign(run, { error: null, data: result.run ?? null, state: result.state ?? null });
+  else {
+    const next = result.run ?? null;
+    if (next?.slim) {
+      const previous = run.data?.started === next.started ? run.data : null;
+      if (next.packages) next.packages.changes = previous?.packages?.changes ?? [];
+      if (next.build) Object.assign(next.build, { built: previous?.build?.built ?? [], fetched: previous?.build?.fetched ?? [] });
+    }
+    Object.assign(run, { error: null, data: next, state: result.state ?? null });
+  }
   // Nothing structured to show (a VM with an older nixos-control, a run from
   // before nixos-deploy): the raw log instead
   if (!run.data && !card.rawChosen && run.state?.status !== "running" && (run.error || run.state?.started)) {
