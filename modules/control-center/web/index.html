@@ -395,8 +395,8 @@
 const ACTION_LABELS = { diff: "Diff", switch: "Switch", boot: "Boot" };
 const ACTION_HINTS = {
   diff: "Zeigt, was sich mit der neuen Konfiguration ändern würde",
-  switch: "Neue Konfiguration sofort aktivieren (nh os switch)",
-  boot: "Neue Konfiguration ab dem nächsten Neustart (nh os boot)",
+  switch: "Neue Konfiguration sofort aktivieren",
+  boot: "Neue Konfiguration ab dem nächsten Neustart",
 };
 const ACTION_STATES = { running: ["läuft", "warn"], succeeded: ["erfolgreich", "ok"], failed: ["fehlgeschlagen", "bad"] };
 const VM_STATES = { running: ["läuft", "ok"], "shut off": ["aus", "warn"], paused: ["pausiert", "warn"], undefined: ["nicht definiert", "bad"] };
@@ -586,8 +586,8 @@ function ansi(text) {
 // --- confirmation dialog -------------------------------------------------
 
 const CONFIRM = {
-  switch: name => ({ title: "Konfiguration aktivieren?", text: `Die neue Konfiguration wird auf ${name} sofort aktiviert (nh os switch).`, button: "Switch ausführen", icon: "switch" }),
-  boot: name => ({ title: "Als Boot-Standard setzen?", text: `Die neue Konfiguration wird auf ${name} als Boot-Standard gesetzt (nh os boot). Sie wird erst nach einem Neustart aktiv.`, button: "Boot ausführen", icon: "boot" }),
+  switch: name => ({ title: "Konfiguration aktivieren?", text: `Die neue Konfiguration wird auf ${name} sofort aktiviert.`, button: "Switch ausführen", icon: "switch" }),
+  boot: name => ({ title: "Als Boot-Standard setzen?", text: `Die neue Konfiguration wird auf ${name} als Boot-Standard gesetzt. Sie wird erst nach einem Neustart aktiv.`, button: "Boot ausführen", icon: "boot" }),
   reboot: name => ({ title: "Server neu starten?", text: `${name} wird jetzt neu gestartet. Die Seite ist kurz nicht erreichbar.`, button: "Neu starten", icon: "reboot", danger: true }),
   poweroff: name => ({ title: "Server herunterfahren?", text: `${name} wird jetzt heruntergefahren.\n\nDer Server lässt sich danach NICHT aus der Ferne wieder einschalten, auch diese Seite ist dann weg.`, button: "Herunterfahren", icon: "power", danger: true }),
   "vm-shutdown": name => ({ title: "VM herunterfahren?", text: `${name} wird sauber heruntergefahren.`, button: "Herunterfahren", icon: "power", danger: true }),
@@ -662,6 +662,7 @@ function selectLog(id, action, reset = false) {
     card.run = { action, data: null, state: null, loaded: false, error: null };
     card.ui = { pkgFilter: "changed", pkgSelected: false, pkgAll: false, open: new Set() };
     card.runView.replaceChildren();
+    card.runKey = null;
   }
   for (const [name, button] of Object.entries(card.tabs)) button.classList.toggle("active", name === action);
   loadResult(id);
@@ -702,7 +703,7 @@ async function loadResultOnce(id, card) {
   if (!run.data && !card.rawChosen && run.state?.status !== "running" && (run.error || run.state?.started)) {
     card.raw.open = true;
   }
-  renderRun(card);
+  renderRun(card, false);
 }
 
 async function loadLogOnce(id, card) {
@@ -830,8 +831,15 @@ function keptDetails(card, key, cls, summary, ...content) {
   return node;
 }
 
-function renderRun(card) {
+// Rebuilds the run view; without force only if something it shows changed
+// (data, unit states, the minute for the relative times), so that the
+// periodic refreshes keep scroll positions and selections
+function renderRun(card, force = true) {
   const run = card.run;
+  const actions = card.target?.status?.actions;
+  const key = JSON.stringify([run?.loaded, run?.error, run?.data, run?.state, actions, card.busy, Math.floor(now() / 60)]);
+  if (!force && key === card.runKey) return;
+  card.runKey = key;
   if (!run?.loaded) {
     card.runView.replaceChildren(el("div", { class: "empty" }, el("span", { class: "spinner" }), "Lade Ergebnis …"));
     return;
@@ -1558,7 +1566,7 @@ function renderLog(target, card) {
     loadResult(target.id);
     if (card.raw.open) loadLog(target.id);
   } else {
-    renderRun(card);
+    renderRun(card, false);
   }
 }
 
