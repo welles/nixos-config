@@ -60,9 +60,10 @@ locals {
     # Claude Remote Manager, the stack claude_remote_manager on the home
     # server (modules/stacks/), on its loopback port, through the server's
     # tunnel. The app verifies the Access token itself against this
-    # application's audience (CF_ACCESS_AUD in its compose file). A long session, as the installed web app would
-    # otherwise end up at the login page every day; hence its own policy,
-    # since a policy's session duration overrides the application's.
+    # application's audience (CF_ACCESS_AUD in its compose file). A long
+    # session, as the installed web app would otherwise end up at the login
+    # page every day; hence its own policy, since a policy's session duration
+    # overrides the application's.
     claude-remote-manager = {
       hostname                 = "claude.welles.app"
       zone                     = "welles.app"

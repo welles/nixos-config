@@ -4,8 +4,12 @@ name: claude_remote_manager
 # Claude Code and Codex sessions. One user `claude` runs the app and every
 # session, with sudo inside the container, the owner's gh login, SSH keys of
 # its own (~/.ssh in the home volume, not the 1Password agent) and the home
-# network; the container is the boundary towards the server. Sessions get a
-# Docker daemon of their own (claude_remote_manager_docker), not the server's.
+# network. Sessions get a Docker daemon of their own
+# (claude_remote_manager_docker), not the server's. The container keeps
+# sessions away from the server by default but is no security boundary: that
+# daemon is privileged, so a container started there with --privileged or
+# host mounts reaches the server's disks and kernel (the session
+# instructions forbid it unasked).
 #
 # Once after the first start, as the user (docker exec -it -u claude
 # claude_remote_manager bash): `claude` and /login (or the web app's
@@ -39,11 +43,14 @@ services:
       # Claude in Chrome through Anthropic's bridge: the owner's Chrome on
       # another machine, signed in to the session's account.
       CHROME_BRIDGE: "on"
-      DOCKER_HOST: tcp://10.10.2.20:2375
+      DOCKER_HOST: unix:///run/dind/docker.sock
       EXTRA_INSTRUCTIONS_FILE: /etc/claude-remote-manager/server.md
     extra_hosts:
       # The server itself, for SSH from sessions (10.10.0.0/16 is trusted)
       - host.docker.internal:host-gateway
+    devices:
+      # Virtual machines in sessions (e.g. an Android emulator)
+      - /dev/kvm
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/api/health || exit 1"]
       interval: 30s
@@ -70,32 +77,40 @@ services:
       - /mnt/bucket/claude_remote_manager/home:/home/claude:rw
       # Nix store and the user's Nix profile
       - /mnt/bucket/claude_remote_manager/nix:/nix:rw
+      # The socket of the sessions' Docker daemon
+      - dind_run:/run/dind:rw
 
-  # Docker for the sessions: a daemon of their own, reachable only on this
-  # stack's network (no TLS, no published port). Privileged, as dind needs;
-  # the server's own daemon and containers stay out of reach.
+  # Docker for the sessions: a daemon of their own, privileged as dind needs.
+  # Only a Unix socket for the app's group (GID 1000), no TCP: the containers
+  # it runs could reach a TCP socket over its bridge. `dockerd` named
+  # explicitly: given only options, the image's entrypoint adds
+  # tcp://0.0.0.0:2375 without TLS.
   claude_remote_manager_docker:
-    command: ["--host=tcp://0.0.0.0:2375", "--tls=false"]
+    command: ["dockerd", "--host=unix:///run/dind/docker.sock", "--group=1000"]
     container_name: claude_remote_manager_docker
     environment:
       TZ: Europe/Berlin
       DOCKER_TLS_CERTDIR: ""
     healthcheck:
-      test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
+      test: ["CMD", "docker", "-H", "unix:///run/dind/docker.sock", "info"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 30s
-    image: docker:29-dind
+    image: docker:29.10.2-dind
     networks:
       claude_remote_manager:
-        ipv4_address: 10.10.2.20
+        ipv4_address: 10.10.2.40
     privileged: true
     restart: unless-stopped
     stop_grace_period: 2m
     volumes:
       - /etc/localtime:/etc/localtime:ro
-      - /mnt/bucket/claude_remote_manager/docker:/var/lib/docker:rw
+      - dind_run:/run/dind:rw
+      # Images and containers of the sessions: a named volume, so they live
+      # on the server's /var/lib/docker dataset (overlay2, not snapshotted;
+      # images can be pulled again) instead of the snapshotted bucket
+      - dind_data:/var/lib/docker:rw
       # The same paths as in the app's container, so that the sessions' bind
       # mounts of their directories work
       - /mnt/bucket/claude_remote_manager/data:/data:rw
@@ -129,6 +144,10 @@ configs:
       - Git in your session clones reaches GitHub over HTTPS with the owner's
         `gh` login (`gh auth setup-git` once) or over SSH with `~/.ssh`;
         commits there are not signed.
+
+volumes:
+  dind_run:
+  dind_data:
 
 networks:
   claude_remote_manager:
