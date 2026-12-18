@@ -196,6 +196,10 @@ class Progress:
         self.built = []
         self.fetched = []
         self.failed_drvs = set()
+        # Events so far, and the event of the first error: builds that stop
+        # after it were cancelled, not finished
+        self.events = 0
+        self.first_error = None
         self.errors = []
         self.warnings = []
 
@@ -208,6 +212,7 @@ class Progress:
         return not (act["type"] == ACT_FILE_TRANSFER and not act["parent"])
 
     def handle(self, event):
+        self.events += 1
         action = event.get("action")
         if action == "start":
             self.start(event)
@@ -246,7 +251,8 @@ class Progress:
             self.totals(kind)["expected"] -= expected
         if act["type"] == ACT_BUILD and act["fields"] and act["fields"][0] not in self.failed_drvs:
             if len(self.built) < LIST_LIMIT:
-                self.built.append({"name": store_name(act["fields"][0]), "seconds": round(time.time() - act["started"], 1)})
+                self.built.append({"name": store_name(act["fields"][0]), "seconds": round(time.time() - act["started"], 1),
+                                   "drv": act["fields"][0], "event": self.events})
         elif act["type"] == ACT_COPY_PATH and act["fields"] and len(self.fetched) < LIST_LIMIT:
             self.fetched.append({"name": store_name(act["fields"][0]), "size": act["expected"] or act["done"]})
 
@@ -292,9 +298,17 @@ class Progress:
         self.plan = None
         if level == 0:
             self.errors.append(text)
+            if self.first_error is None:
+                self.first_error = self.events
             self.failed_drvs.update(FAILED_DRV.findall(text))
         elif level == 1 and text.startswith("warning:") and len(self.warnings) < 50:
             self.warnings.append(text[len("warning:"):].strip())
+
+    def finished_builds(self):
+        """Builds that finished: not failed, and not stopped after the first
+        error (Nix cancels the other builds then)"""
+        return [{"name": b["name"], "seconds": b["seconds"]} for b in self.built
+                if b["drv"] not in self.failed_drvs and (self.first_error is None or b["event"] < self.first_error)]
 
     def total(self, kind):
         totals = self.totals(kind)
@@ -364,7 +378,7 @@ def build(run, installable, out_link):
     run.data["progress"] = progress.summary()
     run.data["warnings"] = progress.warnings
     run.data["build"] = {
-        "built": progress.built,
+        "built": progress.finished_builds(),
         "fetched": progress.fetched,
         "failed": sorted(store_name(d) for d in progress.failed_drvs),
         "download": progress.total(ACT_FILE_TRANSFER)["done"],

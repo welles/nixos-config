@@ -577,9 +577,11 @@ def result(action):
         # The unit ended without the runner noticing (killed, crashed)
         data["status"] = "failed"
         data["error"] = data.get("error") or "Der Lauf wurde abgebrochen"
+        data["finished"] = data.get("finished") or state["finished"]
         for phase in data.get("phases", []):
             if phase.get("status") == "running":
                 phase["status"] = "failed"
+                phase["finished"] = state["finished"]
     return {"state": state, "run": data}
 
 
