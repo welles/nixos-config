@@ -9,7 +9,11 @@ name: claude_remote_manager
 # sessions away from the server by default but is no security boundary: that
 # daemon is privileged, so a container started there with --privileged or
 # host mounts reaches the server's disks and kernel (the session
-# instructions forbid it unasked).
+# instructions forbid it unasked). Containers sessions start leave through
+# the daemon's address 10.10.2.40, inside the server's trusted subnets.
+#
+# docker exec as `-u claude`: as root, nix, claude, gh or ssh-keygen leave
+# root-owned files in /nix or the home volume.
 #
 # Once after the first start, as the user (docker exec -it -u claude
 # claude_remote_manager bash): `claude` and /login (or the web app's
@@ -140,6 +144,8 @@ configs:
         act in the owner's real Chrome on another machine, with their
         sign-ins and extensions; what you do there outlives the session.
         Work in tabs of your own and leave the owner's tabs alone.
+      - Ports that containers on your Docker daemon publish are at
+        `claude_remote_manager_docker` (10.10.2.40), not on `localhost`.
       - Home Assistant is at `https://homeassistant.welles.app`.
       - Git in your session clones reaches GitHub over HTTPS with the owner's
         `gh` login (`gh auth setup-git` once) or over SSH with `~/.ssh`;
