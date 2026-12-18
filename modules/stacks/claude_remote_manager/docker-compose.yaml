@@ -66,7 +66,7 @@ services:
       retries: 3
       # Seeding an empty /nix on the first start takes a while
       start_period: 120s
-    image: ghcr.io/welles/claude-remote-manager:sha-e5f823d
+    image: ghcr.io/welles/claude-remote-manager:sha-5dd7394
     networks:
       claude_remote_manager:
         ipv4_address: 10.10.2.10
