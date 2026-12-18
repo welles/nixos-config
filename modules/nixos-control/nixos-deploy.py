@@ -259,8 +259,8 @@ class Progress:
         if kind == RES_PROGRESS and len(fields) >= 4:
             act["done"], act["expected"], act["running"], act["failed"] = fields[:4]
         elif kind == RES_SET_EXPECTED and len(fields) >= 2:
-            sub, expected = str(fields[0]), fields[1]
-            totals = self.totals(int(sub))
+            sub, expected = int(fields[0]), fields[1]
+            totals = self.totals(sub)
             totals["expected"] += expected - act["expectedByType"].get(sub, 0)
             act["expectedByType"][sub] = expected
         elif kind == RES_SET_PHASE and fields:
@@ -361,8 +361,6 @@ def build(run, installable, out_link):
                 run.phase("build")
             run.save(lambda: run.data.update(progress=progress.summary()), force=False)
         code = proc.wait()
-    if not building:
-        run.phase("build")
     run.data["progress"] = progress.summary()
     run.data["warnings"] = progress.warnings
     run.data["build"] = {
@@ -374,7 +372,10 @@ def build(run, installable, out_link):
     }
     if code != 0:
         text = "\n".join(progress.errors or other[-30:]) or f"nix build endete mit {code}"
+        # Without any realisation the evaluation failed: that phase fails
         raise Failure(text)
+    if not building:
+        run.phase("build")
     new = os.path.realpath(out_link)
     if not os.path.isdir(new):
         raise Failure("nix build hat kein Ergebnis geliefert")
