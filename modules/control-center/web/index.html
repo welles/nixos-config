@@ -837,7 +837,9 @@ function keptDetails(card, key, cls, summary, ...content) {
 function renderRun(card, force = true) {
   const run = card.run;
   const actions = card.target?.status?.actions;
-  const key = JSON.stringify([run?.loaded, run?.error, run?.data, run?.state, actions, card.busy, Math.floor(now() / 60)]);
+  const key = JSON.stringify([run?.loaded, run?.error, run?.data, run?.state, actions, card.busy,
+    // Elapsed times tick every second while the run goes on, relative times every minute
+    Math.floor(now() / (run?.data?.status === "running" ? 1 : 60))]);
   if (!force && key === card.runKey) return;
   card.runKey = key;
   if (!run?.loaded) {
@@ -1107,9 +1109,10 @@ function unitsSection(data) {
     return section("cog", "Dienste", null, el("div", { class: "rows" }, el("div", { class: "row", style: "font-size: 12.5px; color: var(--text-3)" },
       dry ? "Keine Dienste würden gestoppt, gestartet oder neu gestartet." : data.action === "boot" ? "Boot ändert keine laufenden Dienste." : "Keine Dienste wurden gestoppt, gestartet oder neu gestartet.")));
   }
-  const total = (lists, keys) => keys.reduce((n, k) => n + (lists?.[k]?.length ?? 0), 0);
-  const restarts = total(a, ["restart", "stop", "start", "reload"]) + total(a.user, ["restart", "stop", "start", "reload"]);
-  const failed = total(a, ["failed"]) + total(a.user, ["failed"]);
+  // Distinct units: a stopped and started unit is one change
+  const distinct = keys => new Set([...keys.flatMap(k => a[k] ?? []), ...keys.flatMap(k => (a.user?.[k] ?? []).map(u => `user:${u}`))]).size;
+  const restarts = distinct(["restart", "stop", "start", "reload"]);
+  const failed = distinct(["failed"]);
   return section("cog", dry ? "Dienste beim Switch" : "Dienste", [
     restarts ? chip(`${restarts} ${dry ? "betroffen" : "geändert"}`, "", false) : null,
     failed ? chip(`${failed} fehlgeschlagen`, "bad", false) : null,

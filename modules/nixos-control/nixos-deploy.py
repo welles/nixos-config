@@ -34,6 +34,7 @@ WRITE_INTERVAL = 0.5
 LIST_LIMIT = 5000
 TEXT_LIMIT = 20000
 RUNNING_LIMIT = 12
+SIZE_BATCH = 1000
 # Units whose restart interrupts the desktop session, the network, SSH or containers
 CRITICAL = re.compile(r"^(display-manager|NetworkManager|sshd|systemd-logind|wpa_supplicant|iwd|tailscaled|docker)\.service$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r")
@@ -175,7 +176,9 @@ class Run:
         if update:
             update()
         tmp = f"{self.path}.tmp"
-        with open(tmp, "w") as f:
+        # Only for root, like the journal it mirrors
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            os.fchmod(f.fileno(), 0o600)
             json.dump(self.data, f)
         os.replace(tmp, self.path)
         self.last_write = time.monotonic()
@@ -421,7 +424,10 @@ def package_of(path):
 def closure(path):
     """{store path: NAR size} of the closure"""
     paths = capture(["nix-store", "--query", "--requisites", path]).split()
-    sizes = capture(["nix-store", "--query", "--size", *paths]).split() if paths else []
+    sizes = []
+    # In batches: a big closure as one argument list would exceed ARG_MAX
+    for i in range(0, len(paths), SIZE_BATCH):
+        sizes += capture(["nix-store", "--query", "--size", *paths[i:i + SIZE_BATCH]]).split()
     return {p: int(s) for p, s in zip(paths, sizes)}
 
 
@@ -479,7 +485,10 @@ def package_diff(old_system, new_system):
             entry["old"] = sorted(ov, key=version_key)
         elif ov != nv:
             entry["kind"] = "updated"
-            if entry["old"] and entry["new"]:
+            if not entry["old"] or not entry["new"]:
+                # Only a second version came or went: show both sets in full
+                entry["old"], entry["new"] = sorted(ov, key=version_key), sorted(nv, key=version_key)
+            else:
                 a, b = version_key(entry["old"][-1]), version_key(entry["new"][-1])
                 entry["direction"] = "up" if b > a else "down" if b < a else None
         else:
@@ -665,7 +674,13 @@ def deploy(run, action, installable):
         run.data["system"] = {"current": system_info(current), "new": system_info(new), "unchanged": unchanged}
 
         run.phase("compare")
-        run.data["packages"] = package_diff(current, new) if not unchanged else None
+        if not unchanged:
+            # Only information: a failure must not stop a switch or boot
+            try:
+                run.data["packages"] = package_diff(current, new)
+            except (Failure, OSError, subprocess.TimeoutExpired) as e:
+                log(f"package diff failed: {e}")
+                run.data["warnings"].append(f"Paketvergleich fehlgeschlagen: {str(e)[:500]}")
 
         if action == "diff":
             if unchanged:
