@@ -35,6 +35,7 @@ off of the server. reboot-delayed schedules the reboot in a minute
 reboot-cancel cancels it and tells these devices.
 """
 
+import http.client
 import json
 import os
 import socket
@@ -114,7 +115,7 @@ def jellyfin(method, path, body=None):
             data = response.read()
     except urllib.error.HTTPError as e:
         raise JellyfinError(f"Jellyfin antwortet mit HTTP {e.code}")
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise JellyfinError(f"Jellyfin nicht erreichbar: {getattr(e, 'reason', e)}")
     try:
         return json.loads(data) if data else None
@@ -143,7 +144,7 @@ def playing():
         "client": s.get("Client") or "",
         "title": title(s["NowPlayingItem"]),
         "paused": bool((s.get("PlayState") or {}).get("IsPaused")),
-    } for s in sessions if isinstance(s, dict) and s.get("NowPlayingItem") and s.get("Id")]
+    } for s in sessions if isinstance(s, dict) and isinstance(s.get("NowPlayingItem"), dict) and s.get("Id")]
 
 
 def jellyfin_state():
@@ -161,10 +162,13 @@ def send_message(session_id, message):
 
 def warn_viewers():
     """Tells every device that plays something about the reboot; returns a
-    note for the page when not every one could be told."""
+    note for the page when not every one could be told. The reboot is
+    already scheduled: never fails."""
+    with notified_lock:
+        notified.clear()
     try:
         sessions = playing()
-    except JellyfinError as e:
+    except Exception as e:  # noqa: BLE001 - the page must learn of the scheduled reboot
         return f"Die Zuschauer konnten nicht gewarnt werden: {e}"
     failed = []
     for s in sessions:
@@ -172,7 +176,7 @@ def warn_viewers():
             send_message(s["id"], REBOOT_MESSAGE)
             with notified_lock:
                 notified.add(s["id"])
-        except JellyfinError as e:
+        except Exception as e:  # noqa: BLE001 - as above
             failed.append(f"{s['user']} ({s['device']}): {e}")
     if failed:
         return "Nicht gewarnt: " + "; ".join(failed)
@@ -186,7 +190,7 @@ def tell_cancelled():
     for session_id in sessions:
         try:
             send_message(session_id, CANCEL_MESSAGE)
-        except JellyfinError as e:
+        except Exception as e:  # noqa: BLE001 - the cancel already happened
             # The session may have ended meanwhile
             print(f"Cancel message to Jellyfin session {session_id}: {e}", file=sys.stderr)
 

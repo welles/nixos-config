@@ -1415,7 +1415,9 @@ function scheduledAlert(target, card) {
   const reboot = sched.mode === "reboot";
   return el("div", { class: "alert" }, icon("clock"), el("div", { class: "body" },
     el("div", { class: "head" }, reboot ? "Neustart geplant" : "Herunterfahren geplant", el("span", { class: "mono", "data-countdown": at }, countdown(at))),
-    el("div", { class: "text" }, reboot ? "Wer auf Jellyfin schaut, hat eine Nachricht bekommen." : "Geplant außerhalb der Steuerzentrale."),
+    el("div", { class: "text" }, reboot
+      ? "Über die Steuerzentrale geplant, bekommt wer auf Jellyfin schaut eine Nachricht (sofern Jellyfin erreichbar war)."
+      : "Geplant außerhalb der Steuerzentrale."),
     el("div", { class: "cta" },
       actionButton("x", "Abbrechen", () => send(target, "reboot-cancel"), { disabled: card.busy }),
       reboot ? actionButton("reboot", "Sofort neu starten", async () => {
@@ -1623,7 +1625,7 @@ function renderActions(target, card) {
 
   if (target.kind === "host") {
     groups.push(el("div", { class: "action-group" }, el("span", { class: "group-label" }, "Energie"), el("div", { class: "buttons" },
-      actionButton("reboot", "Neustart", () => act(target, "reboot"), { kind: "danger", disabled: disabled || !!s?.scheduledShutdown, title: s?.scheduledShutdown ? "Ein Neustart ist bereits geplant" : null }),
+      actionButton("reboot", "Neustart", () => act(target, "reboot"), { kind: "danger", disabled: disabled || !!s?.scheduledShutdown, title: s?.scheduledShutdown ? (s.scheduledShutdown.mode === "reboot" ? "Ein Neustart ist bereits geplant" : "Das Herunterfahren ist bereits geplant") : null }),
       actionButton("power", "Herunterfahren", () => act(target, "poweroff"), { kind: "danger", disabled }))));
   } else {
     const off = target.vmState === "shut off" || target.vmState === "undefined";
