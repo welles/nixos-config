@@ -227,6 +227,7 @@ argument that the host sets in `_module.args`. Common arguments:
 | `acmeEmail`                | Contact email for Caddy's ACME certificates.               |
 | `msmtpAccount`             | SMTP account (`host`, `user`, `from`) of the mail relay.   |
 | `controlCenterAccess`      | Cloudflare Access of the control center (`teamDomain`, `audience` or `null`). |
+| `controlCenterJellyfin`    | Jellyfin the control center asks before a reboot (`url`, `apiKeySecret`), or `null`. |
 | `nextcloudUrl`             | Nextcloud base URL the rclone mount uses.                  |
 | `homeAssistantUrl`         | Home Assistant base URL the API clients use.               |
 | `unifiUrl`                 | UniFi gateway base URL the API client uses.                |

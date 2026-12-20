@@ -69,7 +69,8 @@ in {
   ];
 
   sops.secrets = lib.mkIf (jellyfin != null) {
-    ${jellyfin.apiKeySecret} = {};
+    # LoadCredential copies the key at the start: a new key needs a restart
+    ${jellyfin.apiKeySecret}.restartUnits = ["control-center.service"];
   };
 
   users = {
@@ -107,8 +108,8 @@ in {
     control-center = {
       description = "Control center web server";
       wantedBy = ["multi-user.target"];
-      wants = ["network-online.target"];
-      after = ["network-online.target" "control-center-helper.socket"];
+      wants = ["network-online.target"] ++ lib.optional (jellyfin != null) "sops-install-secrets.service";
+      after = ["network-online.target" "control-center-helper.socket"] ++ lib.optional (jellyfin != null) "sops-install-secrets.service";
       environment = {
         CONTROL_CENTER_PORT = toString port;
         SSL_CERT_FILE = "/etc/ssl/certs/ca-certificates.crt";
