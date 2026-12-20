@@ -84,6 +84,12 @@
       teamDomain = "nicowelles.cloudflareaccess.com";
       audience = "570505a0e8fca6c84043fd9fbf144b211614a11436be393bc0ceabaa920c41f0";
     };
+    # Who watches on Jellyfin before a reboot (modules/control-center); the
+    # API key is made in Jellyfin's dashboard (API keys)
+    controlCenterJellyfin = {
+      url = "http://127.0.0.1:50010";
+      apiKeySecret = "control-center-jellyfin-api-key";
+    };
     msmtpAccount = {
       host = "smtp.ionos.de";
       user = "noreply@welles.email";

@@ -4,7 +4,10 @@ Runs as root, called by the control center's helper: directly on the server,
 through the QEMU guest agent in its VMs. Every command prints one JSON object.
 
   nixos-control status                 state of the host and of the units
-  nixos-control start ACTION           diff, switch, boot, reboot, poweroff
+  nixos-control start ACTION           diff, switch, boot, reboot, poweroff,
+                                       reboot-delayed (in REBOOT_DELAY
+                                       seconds), reboot-cancel (of a
+                                       delayed reboot)
   nixos-control log ACTION [CURSOR]    journal of the action's last run
   nixos-control result ACTION [SINCE]  structured state of the action's last
                                        run (nixos-deploy's state file); with
@@ -24,6 +27,11 @@ os.environ["PATH"] = "/run/current-system/sw/bin:/run/wrappers/bin:" + os.enviro
 
 ACTIONS = ("diff", "switch", "boot")
 POWER = ("reboot", "poweroff")
+# A reboot scheduled through logind (systemctl reboot --when=), e.g. to warn
+# Jellyfin's viewers first; logind keeps it in SCHEDULED_SHUTDOWN
+SCHEDULE = ("reboot-delayed", "reboot-cancel")
+REBOOT_DELAY = 60
+SCHEDULED_SHUTDOWN = "/run/systemd/shutdown/scheduled"
 LOG_LIMIT = 2000
 # nixos-deploy's state file of the action's last run
 RUN_STATE = "/run/nixos-control/run-{}.json"
@@ -117,6 +125,19 @@ def reboot_reasons():
     if not same_link(booted, current, "systemd"):
         reasons.append("systemd aktualisiert")
     return reasons
+
+
+def scheduled_shutdown():
+    # USEC=..., WARN_WALL=..., MODE=reboot|poweroff|halt|...
+    content = read(SCHEDULED_SHUTDOWN)
+    if not content:
+        return None
+    fields = dict(line.split("=", 1) for line in content.splitlines() if "=" in line)
+    try:
+        at = int(fields["USEC"]) / 1000000
+    except (KeyError, ValueError):
+        return None
+    return {"mode": fields.get("MODE", "reboot"), "at": at, "delay": REBOOT_DELAY}
 
 
 def nixos():
@@ -514,16 +535,28 @@ def status():
         "stacks": stacks(containers),
         "ups": ups(),
         "actions": {a: unit_state(a) for a in ACTIONS},
+        "scheduledShutdown": scheduled_shutdown(),
     }
 
 
 def start(action):
+    if action == "reboot-cancel":
+        if scheduled_shutdown() is None:
+            return {"ok": False, "error": "Es ist kein Neustart geplant"}
+        cmd = ["systemctl", "reboot", "--when=cancel"]
+        if run(cmd) is None:
+            return {"ok": False, "error": f"{' '.join(cmd)} ist fehlgeschlagen"}
+        return {"ok": True}
     busy = running_actions()
     if busy:
         return {"ok": False, "error": f"Es läuft bereits: {', '.join(busy)}"}
     if action in ACTIONS:
         # restart: with RemainAfterExit, start would not run a succeeded unit again
         cmd = ["systemctl", "restart", "--no-block", unit(action)]
+    elif action == "reboot-delayed":
+        if scheduled_shutdown() is not None:
+            return {"ok": False, "error": "Es ist bereits ein Neustart geplant"}
+        cmd = ["systemctl", "reboot", f"--when=+{REBOOT_DELAY}s"]
     else:
         cmd = ["systemctl", "--no-block", action]
     if run(cmd) is None:
@@ -606,7 +639,7 @@ def result(action, since=None):
 def main(args):
     if args == ["status"]:
         return status()
-    if len(args) == 2 and args[0] == "start" and args[1] in ACTIONS + POWER:
+    if len(args) == 2 and args[0] == "start" and args[1] in ACTIONS + POWER + SCHEDULE:
         return start(args[1])
     if len(args) in (2, 3) and args[0] == "log" and args[1] in ACTIONS:
         return log(args[1], args[2] if len(args) == 3 else None)

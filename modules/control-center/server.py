@@ -19,18 +19,32 @@ X-Control-Center, which a cross-site form cannot send.
   GET  /api/result?target=&action=&since= structured state of an action's
                                          last run (phases, progress,
                                          packages, units, recommendation)
+  GET  /api/jellyfin                     who plays something on Jellyfin
+                                         right now (before reboot and
+                                         power off)
   POST /api/action {target, action}      diff, switch, boot, reboot,
-                                         poweroff, vm-start, vm-shutdown,
-                                         vm-resume, vm-reboot, vm-destroy
+                                         poweroff, reboot-delayed,
+                                         reboot-cancel, vm-start,
+                                         vm-shutdown, vm-resume, vm-reboot,
+                                         vm-destroy
+
+Jellyfin (optional: CONTROL_CENTER_JELLYFIN_URL and the credential
+jellyfin-api-key): the page asks who is watching before a reboot or power
+off of the server. reboot-delayed schedules the reboot in a minute
+(nixos-control) and sends every device that plays something a message;
+reboot-cancel cancels it and tells these devices.
 """
 
 import json
 import os
 import socket
 import sys
+import threading
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import jwt
 
@@ -57,11 +71,124 @@ FILES = {
     "/favicon.ico": ("icon-192.png", "image/png"),
 }
 PUBLIC = set(FILES) - {"/"}
-ACTIONS = ("diff", "switch", "boot", "reboot", "poweroff")
+ACTIONS = ("diff", "switch", "boot", "reboot", "poweroff", "reboot-delayed", "reboot-cancel")
 VM_ACTIONS = ("vm-start", "vm-resume", "vm-shutdown", "vm-reboot", "vm-destroy")
 
 jwks = jwt.PyJWKClient(f"https://{TEAM_DOMAIN}/cdn-cgi/access/certs", cache_keys=True, lifespan=3600)
 pool = ThreadPoolExecutor(max_workers=8)
+
+JELLYFIN_URL = (os.environ.get("CONTROL_CENTER_JELLYFIN_URL") or "").rstrip("/")
+JELLYFIN_KEY_FILE = os.path.join(os.environ.get("CREDENTIALS_DIRECTORY", "/nonexistent"), "jellyfin-api-key")
+# Sessions seen within this many seconds (Jellyfin's default list is longer)
+JELLYFIN_ACTIVE_WITHIN = 600
+JELLYFIN_TIMEOUT = 5
+# How long clients show the message (a toast; without it a dialog to confirm)
+JELLYFIN_MESSAGE_MS = 30000
+REBOOT_MESSAGE = ("Server-Neustart", "Der Server wird in 1 Minute neu gestartet und ist danach in 1–2 Minuten wieder erreichbar.")
+CANCEL_MESSAGE = ("Neustart abgebrochen", "Der Server wird doch nicht neu gestartet.")
+# Sessions told about the scheduled reboot, to tell them of a cancel
+notified = set()
+notified_lock = threading.Lock()
+
+
+class JellyfinError(Exception):
+    pass
+
+
+def jellyfin(method, path, body=None):
+    if not JELLYFIN_URL:
+        raise JellyfinError("Jellyfin ist für die Steuerzentrale nicht eingerichtet")
+    try:
+        with open(JELLYFIN_KEY_FILE) as f:
+            key = f.read().strip()
+    except OSError:
+        raise JellyfinError("Der API-Schlüssel für Jellyfin fehlt")
+    request = urllib.request.Request(
+        JELLYFIN_URL + path,
+        data=None if body is None else json.dumps(body).encode(),
+        method=method,
+        headers={"Authorization": f'MediaBrowser Token="{key}"', "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=JELLYFIN_TIMEOUT) as response:
+            data = response.read()
+    except urllib.error.HTTPError as e:
+        raise JellyfinError(f"Jellyfin antwortet mit HTTP {e.code}")
+    except (OSError, ValueError) as e:
+        raise JellyfinError(f"Jellyfin nicht erreichbar: {getattr(e, 'reason', e)}")
+    try:
+        return json.loads(data) if data else None
+    except ValueError:
+        raise JellyfinError("Ungültige Antwort von Jellyfin")
+
+
+def title(item):
+    name = item.get("Name") or "?"
+    if item.get("Type") == "Episode" and item.get("SeriesName"):
+        season, episode = item.get("ParentIndexNumber"), item.get("IndexNumber")
+        number = f"S{season:02d}E{episode:02d} " if isinstance(season, int) and isinstance(episode, int) else ""
+        return f"{item['SeriesName']} – {number}{name}"
+    return name
+
+
+def playing():
+    """Sessions that play something (also paused); raises JellyfinError."""
+    sessions = jellyfin("GET", f"/Sessions?activeWithinSeconds={JELLYFIN_ACTIVE_WITHIN}")
+    if not isinstance(sessions, list):
+        raise JellyfinError("Ungültige Antwort von Jellyfin")
+    return [{
+        "id": s.get("Id"),
+        "user": s.get("UserName") or "?",
+        "device": s.get("DeviceName") or "?",
+        "client": s.get("Client") or "",
+        "title": title(s["NowPlayingItem"]),
+        "paused": bool((s.get("PlayState") or {}).get("IsPaused")),
+    } for s in sessions if isinstance(s, dict) and s.get("NowPlayingItem") and s.get("Id")]
+
+
+def jellyfin_state():
+    try:
+        return {"reachable": True, "sessions": playing()}
+    except JellyfinError as e:
+        return {"reachable": False, "error": str(e), "sessions": []}
+
+
+def send_message(session_id, message):
+    header, text = message
+    jellyfin("POST", f"/Sessions/{quote(session_id, safe='')}/Message",
+             {"Header": header, "Text": text, "TimeoutMs": JELLYFIN_MESSAGE_MS})
+
+
+def warn_viewers():
+    """Tells every device that plays something about the reboot; returns a
+    note for the page when not every one could be told."""
+    try:
+        sessions = playing()
+    except JellyfinError as e:
+        return f"Die Zuschauer konnten nicht gewarnt werden: {e}"
+    failed = []
+    for s in sessions:
+        try:
+            send_message(s["id"], REBOOT_MESSAGE)
+            with notified_lock:
+                notified.add(s["id"])
+        except JellyfinError as e:
+            failed.append(f"{s['user']} ({s['device']}): {e}")
+    if failed:
+        return "Nicht gewarnt: " + "; ".join(failed)
+    return None
+
+
+def tell_cancelled():
+    with notified_lock:
+        sessions = list(notified)
+        notified.clear()
+    for session_id in sessions:
+        try:
+            send_message(session_id, CANCEL_MESSAGE)
+        except JellyfinError as e:
+            # The session may have ended meanwhile
+            print(f"Cancel message to Jellyfin session {session_id}: {e}", file=sys.stderr)
 
 
 def helper(request, timeout=60):
@@ -163,6 +290,8 @@ class Handler(BaseHTTPRequestHandler):
             self.file("/")
         elif url.path == "/api/state":
             self.send(200, state())
+        elif url.path == "/api/jellyfin":
+            self.send(200, jellyfin_state())
         elif url.path == "/api/log" and query.get("target") in TARGETS and query.get("action") in ACTIONS[:3]:
             request = {"target": query["target"], "cmd": "log", "action": query["action"]}
             if query.get("cursor"):
@@ -200,7 +329,14 @@ class Handler(BaseHTTPRequestHandler):
             request = {"target": target, "cmd": "vm", "action": action[len("vm-"):]}
         else:
             request = {"target": target, "cmd": "start", "action": action}
-        self.send(200, helper(request, timeout=180))
+        result = helper(request, timeout=180)
+        if result.get("ok") and action == "reboot-delayed":
+            note = warn_viewers()
+            if note:
+                result["warning"] = note
+        elif result.get("ok") and action == "reboot-cancel":
+            tell_cancelled()
+        self.send(200, result)
 
 
 def main():

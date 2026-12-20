@@ -343,7 +343,12 @@
   .dialog-body .avatar.bad { color: var(--bad); background: var(--bad-soft); border-color: rgba(242, 103, 107, .3); }
   .dialog-body h3 { margin: 2px 0 6px; font-size: 16px; }
   .dialog-body p { margin: 0; color: var(--text-2); white-space: pre-line; }
-  .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; background: var(--surface); border-top: 1px solid var(--border); border-radius: 0 0 16px 16px; }
+  .sessions { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .sessions li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-3); border: 1px solid var(--border); }
+  .sessions li > svg.icon { margin-top: 2px; color: var(--warn); flex: none; }
+  .sessions .who { font-weight: 600; font-size: 13px; }
+  .sessions .what { color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
+  .dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 22px; background: var(--surface); border-top: 1px solid var(--border); border-radius: 0 0 16px 16px; }
 
   @media (max-width: 640px) {
     main { padding: 14px; gap: 14px; }
@@ -381,12 +386,9 @@
   <form method="dialog">
     <div class="dialog-body">
       <div class="avatar" id="confirm-icon"></div>
-      <div><h3 id="confirm-title"></h3><p id="confirm-text"></p></div>
+      <div><h3 id="confirm-title"></h3><p id="confirm-text"></p><div id="confirm-extra"></div></div>
     </div>
-    <div class="dialog-foot">
-      <button class="btn" value="cancel">Abbrechen</button>
-      <button class="btn" value="ok" id="confirm-ok"></button>
-    </div>
+    <div class="dialog-foot" id="confirm-foot"></div>
   </form>
 </dialog>
 <script>
@@ -595,27 +597,98 @@ const CONFIRM = {
   "vm-destroy": name => ({ title: "VM hart ausschalten?", text: `${name} wird sofort ausgeschaltet, wie beim Ziehen des Steckers. Nur verwenden, wenn die VM nicht mehr reagiert.`, button: "Hart ausschalten", icon: "destroy", danger: true }),
 };
 
-function confirmAction({ title, text, button, icon: iconName, danger }) {
+// Resolves to the value of the chosen button, "" for Abbrechen (or Escape)
+function ask({ title, text, icon: iconName, danger, details = null, buttons }) {
   const dialog = document.getElementById("confirm");
   const iconBox = document.getElementById("confirm-icon");
   iconBox.className = `avatar ${danger ? "bad" : ""}`;
   iconBox.replaceChildren(icon(danger ? "alert" : iconName));
   document.getElementById("confirm-title").textContent = title;
   document.getElementById("confirm-text").textContent = text;
-  const ok = document.getElementById("confirm-ok");
-  ok.className = `btn ${danger ? "danger-solid" : "primary"}`;
-  ok.replaceChildren(icon(iconName), button);
+  document.getElementById("confirm-extra").replaceChildren(...(details ? [details] : []));
+  document.getElementById("confirm-foot").replaceChildren(
+    el("button", { class: "btn", value: "cancel" }, "Abbrechen"),
+    ...buttons.map(b => el("button", { class: `btn ${b.kind ?? ""}`, value: b.value }, icon(b.icon), b.label)));
   dialog.returnValue = "";
   dialog.showModal();
-  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true }));
+  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "cancel" ? "" : dialog.returnValue), { once: true }));
+}
+
+async function confirmAction({ title, text, button, icon: iconName, danger, details }) {
+  return await ask({ title, text, icon: iconName, danger, details,
+    buttons: [{ value: "ok", label: button, icon: iconName, kind: danger ? "danger-solid" : "primary" }] }) === "ok";
+}
+
+// Who plays something on Jellyfin (GET /api/jellyfin)
+function sessionList(sessions) {
+  return el("ul", { class: "sessions" }, sessions.map(s => el("li", {}, icon("play"),
+    el("div", {}, el("div", { class: "who" }, `${s.user} · ${s.device}`),
+      el("div", { class: "what" }, s.title, s.paused ? " (pausiert)" : "")))));
+}
+
+function watching(sessions) {
+  return sessions.length === 1 ? "Gerade schaut jemand auf Jellyfin" : `Gerade laufen ${sessions.length} Wiedergaben auf Jellyfin`;
 }
 
 // --- actions -------------------------------------------------------------
 
 async function act(target, action) {
-  const card = cards.get(target.id);
+  if (target.kind === "host" && (action === "reboot" || action === "poweroff")) return power(target, action);
   const question = CONFIRM[action]?.(target.name);
   if (question && !await confirmAction(question)) return;
+  send(target, action);
+}
+
+// Reboot and power off of the server: first ask Jellyfin who is watching.
+// A reboot while someone watches waits a minute (reboot-delayed: the server
+// tells their devices) or starts right away; without an answer from
+// Jellyfin the page asks before rebooting.
+async function power(target, action) {
+  const card = cards.get(target.id);
+  card.message.replaceChildren();
+  card.busy = true;
+  render(target);
+  const jf = await api("/api/jellyfin");
+  card.busy = false;
+  render(card.target);
+  const sessions = jf.sessions ?? [];
+
+  if (action === "poweroff") {
+    const question = CONFIRM.poweroff(target.name);
+    let warning = "";
+    if (!jf.reachable) warning = `Ob gerade jemand auf Jellyfin schaut, lässt sich nicht prüfen (${jf.error || "keine Antwort"}).\n\n`;
+    else if (sessions.length) warning = `${watching(sessions)}. Die Wiedergabe bricht ab, die Zuschauer bekommen keine Nachricht.\n\n`;
+    if (await confirmAction({ ...question, text: warning + question.text, details: sessions.length ? sessionList(sessions) : null })) send(target, "poweroff");
+    return;
+  }
+
+  let choice;
+  if (!jf.reachable) {
+    choice = await ask({
+      title: "Jellyfin nicht erreichbar",
+      text: `Ob gerade jemand auf Jellyfin schaut, lässt sich nicht prüfen, und niemand kann gewarnt werden.\n\n${jf.error || "Keine Antwort"}\n\nSoll ${target.name} trotzdem sofort neu gestartet werden?`,
+      icon: "reboot", danger: true,
+      buttons: [{ value: "reboot", label: "Trotzdem neu starten", icon: "reboot", kind: "danger-solid" }],
+    });
+  } else if (!sessions.length) {
+    const question = CONFIRM.reboot(target.name);
+    choice = await confirmAction({ ...question, text: `Auf Jellyfin schaut gerade niemand. ${question.text}` }) ? "reboot" : "";
+  } else {
+    choice = await ask({
+      title: "Server neu starten?",
+      text: `${watching(sessions)}. ${target.name} wird in 1 Minute neu gestartet, die Geräte bekommen eine Nachricht, dass der Server danach in 1–2 Minuten wieder erreichbar ist.`,
+      icon: "reboot", danger: true, details: sessionList(sessions),
+      buttons: [
+        { value: "reboot", label: "Sofort neu starten", icon: "reboot", kind: "danger" },
+        { value: "reboot-delayed", label: "In 1 Minute neu starten", icon: "clock", kind: "danger-solid" },
+      ],
+    });
+  }
+  if (choice) send(target, choice);
+}
+
+async function send(target, action) {
+  const card = cards.get(target.id);
   card.message.replaceChildren();
   card.busy = true;
   if (ACTION_LABELS[action]) card.logOpen = true;
@@ -627,6 +700,7 @@ async function act(target, action) {
   });
   card.busy = false;
   if (!result.ok) card.message.replaceChildren(alert("bad", "error", "Aktion fehlgeschlagen", result.error || "Unbekannter Fehler"));
+  else if (result.warning) card.message.replaceChildren(alert("", "alert", "Hinweis", result.warning));
   if (ACTION_LABELS[action]) selectLog(target.id, action, true);
   refresh();
 }
@@ -1255,6 +1329,7 @@ function renderInfo(target, card) {
   }
 
   const n = s.nixos;
+  if (s.scheduledShutdown) parts.push(scheduledAlert(target, card));
   if (n.rebootReasons.length) parts.push(alert("", "alert", "Neustart ausstehend", n.rebootReasons.join(", ")));
   if (s.failedUnits.length) parts.push(alert("bad", "error", s.failedUnits.length === 1 ? "Fehlgeschlagene Unit" : `${s.failedUnits.length} fehlgeschlagene Units`, el("span", { class: "mono" }, s.failedUnits.join(", "))));
 
@@ -1324,6 +1399,28 @@ function renderInfo(target, card) {
   if (s.stacks?.length) parts.push(renderStacks(s, card));
   else if (s.docker?.length) parts.push(renderContainers(s.docker, card));
   return parts;
+}
+
+// Seconds until a deadline in the page's clock (data-countdown, ticks every second)
+function countdown(at) {
+  const left = Math.ceil(at - now());
+  return left > 0 ? `in ${left} s` : "jetzt";
+}
+
+// A reboot scheduled with reboot-delayed (logind): cancel or reboot right away
+function scheduledAlert(target, card) {
+  const sched = target.status.scheduledShutdown;
+  // In the page's clock: the server's and the phone's may differ
+  const at = now() + (sched.at - target.status.time);
+  const reboot = sched.mode === "reboot";
+  return el("div", { class: "alert" }, icon("clock"), el("div", { class: "body" },
+    el("div", { class: "head" }, reboot ? "Neustart geplant" : "Herunterfahren geplant", el("span", { class: "mono", "data-countdown": at }, countdown(at))),
+    el("div", { class: "text" }, reboot ? "Wer auf Jellyfin schaut, hat eine Nachricht bekommen." : "Geplant außerhalb der Steuerzentrale."),
+    el("div", { class: "cta" },
+      actionButton("x", "Abbrechen", () => send(target, "reboot-cancel"), { disabled: card.busy }),
+      reboot ? actionButton("reboot", "Sofort neu starten", async () => {
+        if (await confirmAction(CONFIRM.reboot(target.name))) send(target, "reboot");
+      }, { kind: "danger", disabled: card.busy }) : null)));
 }
 
 // Containers that belong to none of the expected stacks
@@ -1526,7 +1623,7 @@ function renderActions(target, card) {
 
   if (target.kind === "host") {
     groups.push(el("div", { class: "action-group" }, el("span", { class: "group-label" }, "Energie"), el("div", { class: "buttons" },
-      actionButton("reboot", "Neustart", () => act(target, "reboot"), { kind: "danger", disabled }),
+      actionButton("reboot", "Neustart", () => act(target, "reboot"), { kind: "danger", disabled: disabled || !!s?.scheduledShutdown, title: s?.scheduledShutdown ? "Ein Neustart ist bereits geplant" : null }),
       actionButton("power", "Herunterfahren", () => act(target, "poweroff"), { kind: "danger", disabled }))));
   } else {
     const off = target.vmState === "shut off" || target.vmState === "undefined";
@@ -1626,6 +1723,7 @@ async function refresh() {
 refresh();
 setInterval(refresh, 5000);
 setInterval(() => {
+  for (const node of document.querySelectorAll("[data-countdown]")) node.textContent = countdown(Number(node.dataset.countdown));
   for (const [id, card] of cards) {
     if (card.logBody.hidden || !card.run) continue;
     if (card.run.state?.status === "running" || card.run.data?.status === "running") loadResult(id);
