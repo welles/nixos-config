@@ -21,12 +21,18 @@
 #     (modules/nixos-control) on the server directly, in the VMs through the
 #     QEMU guest agent, and virsh for the VMs themselves. A VM therefore
 #     needs modules/nixos-control and the guest agent (services.qemuGuest).
+#   - Jellyfin (`controlCenterJellyfin`, or null): before a reboot or power
+#     off the page shows who plays something on Jellyfin (`url`, with the API
+#     key in the sops secret `apiKeySecret`, made in Jellyfin's dashboard
+#     under API keys). A reboot while someone watches waits a minute and
+#     tells their devices; if Jellyfin can't be asked, the page asks first.
 {
   config,
   lib,
   pkgs,
   libvirtVms,
   controlCenterAccess,
+  controlCenterJellyfin,
   ...
 }: let
   port = 50250;
@@ -50,6 +56,8 @@
       resvg -w 180 -h 180 ${./web/icon.svg} $out/apple-touch-icon.png
     '';
 
+  jellyfin = controlCenterJellyfin;
+
   server = pkgs.writers.writePython3Bin "control-center" {
     libraries = [pkgs.python3Packages.pyjwt pkgs.python3Packages.cryptography];
     flakeIgnore = ["E501"];
@@ -59,6 +67,10 @@ in {
     # The server's own diff, switch and boot units
     ../nixos-control
   ];
+
+  sops.secrets = lib.mkIf (jellyfin != null) {
+    ${jellyfin.apiKeySecret} = {};
+  };
 
   users = {
     users.control-center = {
@@ -108,6 +120,10 @@ in {
           if controlCenterAccess.audience == null
           then ""
           else controlCenterAccess.audience;
+        CONTROL_CENTER_JELLYFIN_URL =
+          if jellyfin == null
+          then ""
+          else jellyfin.url;
       };
       serviceConfig = {
         ExecStart = lib.getExe server;
@@ -115,6 +131,7 @@ in {
         Group = "control-center";
         Restart = "always";
         RestartSec = "5s";
+        LoadCredential = lib.optional (jellyfin != null) "jellyfin-api-key:${config.sops.secrets.${jellyfin.apiKeySecret}.path}";
         # Needs nothing but the network and the helper's socket
         CapabilityBoundingSet = "";
         LockPersonality = true;

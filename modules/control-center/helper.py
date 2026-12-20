@@ -26,7 +26,7 @@ import time
 NIXOS_CONTROL = "/run/current-system/sw/bin/nixos-control"
 VMS = json.loads(os.environ.get("CONTROL_CENTER_VMS", "[]"))
 ACTIONS = ("diff", "switch", "boot")
-POWER = ("reboot", "poweroff")
+POWER = ("reboot", "poweroff", "reboot-delayed", "reboot-cancel")
 VM_ACTIONS = ("start", "resume", "shutdown", "reboot", "destroy")
 
 
