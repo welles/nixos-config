@@ -93,6 +93,8 @@
     # 1Password SSH agent
     sshAuthorizedKeys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDl1C29djVxWt/uHCdkGdzwHFUCxm3MeSdJeqvkcnhRJ"
+      # Claude Remote Manager
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDNR4OTd8xUXmZunozrqblguGd1sXVSNp1khtV0DTOS8 claude-remote-manager"
     ];
     extraGroups = ["wheel"];
     trustedSubnets = [
