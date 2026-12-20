@@ -140,8 +140,9 @@ configs:
         repository, not by hand, and ask the owner to deploy.
       - The server is `host.docker.internal`; log in to it or other devices
         of the home network over SSH only when a task needs it (with the
-        keys in `~/.ssh` or a key the session's environment provides), and
-        change them only when asked.
+        keys in `~/.ssh` or a key from the secrets: `list_secrets`, then
+        `read_secret`, which the owner approves), and change them only when
+        asked.
       - The owner's development VM `nico-devbox-nixos` runs on this server
         too; the owner works there, so leave it alone unless asked.
       - Claude in Chrome: your browser tools (`mcp__claude-in-chrome__*`)
