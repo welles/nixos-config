@@ -87,7 +87,9 @@ JELLYFIN_TIMEOUT = 5
 JELLYFIN_MESSAGE_MS = 30000
 REBOOT_MESSAGE = ("Server-Neustart", "Der Server wird in 1 Minute neu gestartet und ist danach in 1–2 Minuten wieder erreichbar.")
 CANCEL_MESSAGE = ("Neustart abgebrochen", "Der Server wird doch nicht neu gestartet.")
-# Sessions told about the scheduled reboot, to tell them of a cancel
+# Sessions told about the scheduled reboot, to tell them of a cancel. The
+# lock is held while warning and while cancelling, so that a cancel waits
+# until every warning is out (and then tells all of them).
 notified = set()
 notified_lock = threading.Lock()
 
@@ -148,6 +150,8 @@ def playing():
 
 
 def jellyfin_state():
+    if not JELLYFIN_URL:
+        return {"configured": False, "reachable": False, "sessions": []}
     try:
         return {"reachable": True, "sessions": playing()}
     except JellyfinError as e:
@@ -164,20 +168,21 @@ def warn_viewers():
     """Tells every device that plays something about the reboot; returns a
     note for the page when not every one could be told. The reboot is
     already scheduled: never fails."""
+    if not JELLYFIN_URL:
+        return None
     with notified_lock:
         notified.clear()
-    try:
-        sessions = playing()
-    except Exception as e:  # noqa: BLE001 - the page must learn of the scheduled reboot
-        return f"Die Zuschauer konnten nicht gewarnt werden: {e}"
-    failed = []
-    for s in sessions:
         try:
-            send_message(s["id"], REBOOT_MESSAGE)
-            with notified_lock:
+            sessions = playing()
+        except Exception as e:  # noqa: BLE001 - the page must learn of the scheduled reboot
+            return f"Die Zuschauer konnten nicht gewarnt werden: {e}"
+        failed = []
+        for s in sessions:
+            try:
+                send_message(s["id"], REBOOT_MESSAGE)
                 notified.add(s["id"])
-        except Exception as e:  # noqa: BLE001 - as above
-            failed.append(f"{s['user']} ({s['device']}): {e}")
+            except Exception as e:  # noqa: BLE001 - as above
+                failed.append(f"{s['user']} ({s['device']}): {e}")
     if failed:
         return "Nicht gewarnt: " + "; ".join(failed)
     return None
@@ -185,14 +190,13 @@ def warn_viewers():
 
 def tell_cancelled():
     with notified_lock:
-        sessions = list(notified)
+        for session_id in notified:
+            try:
+                send_message(session_id, CANCEL_MESSAGE)
+            except Exception as e:  # noqa: BLE001 - the cancel already happened
+                # The session may have ended meanwhile
+                print(f"Cancel message to Jellyfin session {session_id}: {e}", file=sys.stderr)
         notified.clear()
-    for session_id in sessions:
-        try:
-            send_message(session_id, CANCEL_MESSAGE)
-        except Exception as e:  # noqa: BLE001 - the cancel already happened
-            # The session may have ended meanwhile
-            print(f"Cancel message to Jellyfin session {session_id}: {e}", file=sys.stderr)
 
 
 def helper(request, timeout=60):

@@ -652,6 +652,11 @@ async function power(target, action) {
   card.busy = false;
   render(card.target);
   const sessions = jf.sessions ?? [];
+  // Without Jellyfin (controlCenterJellyfin = null): the plain questions
+  if (jf.configured === false) {
+    if (await confirmAction(CONFIRM[action](target.name))) send(target, action);
+    return;
+  }
 
   if (action === "poweroff") {
     const question = CONFIRM.poweroff(target.name);
@@ -1412,7 +1417,7 @@ function scheduledAlert(target, card) {
   const sched = target.status.scheduledShutdown;
   // In the page's clock (the server's and the phone's may differ), from
   // when the status arrived
-  const at = target.fetchedAt + (sched.at - target.status.time);
+  const at = target.fetchedAt + (sched.left ?? sched.at - target.status.time);
   const reboot = sched.mode === "reboot";
   // Only the server's reboot can be cancelled or hurried from here (and
   // only it warns Jellyfin's viewers); in a VM it was scheduled by hand
