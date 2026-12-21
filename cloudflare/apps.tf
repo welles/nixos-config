@@ -104,6 +104,20 @@ locals {
       disable_chunked_encoding = null
       bypass_paths             = []
     }
+    # Finance Manager, the stack finance_manager on the home server
+    # (modules/stacks/), on its loopback port. The browser logs in with
+    # Google (long session, as for the installed web app above); the server
+    # verifies the Access JWT itself against this application's audience.
+    finance-manager = {
+      hostname                 = "finance.welles.app"
+      zone                     = "welles.app"
+      tunnel                   = "schokoladenelch"
+      service                  = "http://localhost:50280"
+      session_duration         = "720h"
+      policies                 = ["google_email_long_session"]
+      disable_chunked_encoding = null
+      bypass_paths             = []
+    }
     # Control center of the home server (modules/control-center): update,
     # reboot and power off the server and its VMs. The web server checks the
     # Access JWT itself; put this application's audience into the server's
