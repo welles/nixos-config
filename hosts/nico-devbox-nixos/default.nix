@@ -51,8 +51,8 @@
     ../../modules/nixos-control
     ../../modules/claude-desktop-accounts.nix
     ../../modules/claude-desktop-accounts-autostart.nix
-    # Claude in Chrome sessions need a running Chrome
-    ../../modules/google-chrome-autostart.nix
+    # Claude in Chrome sessions need a running Chrome, one per account
+    ../../modules/google-chrome-accounts-autostart.nix
     ../../modules/home-assistant-api
     ../../modules/playwright-mcp.nix
     ../../modules/vscode-tunnel.nix
