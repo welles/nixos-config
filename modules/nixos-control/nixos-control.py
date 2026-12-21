@@ -137,7 +137,8 @@ def scheduled_shutdown():
         at = int(fields["USEC"]) / 1000000
     except (KeyError, ValueError):
         return None
-    return {"mode": fields.get("MODE", "reboot"), "at": at}
+    # Seconds left, taken right here: the caller adds them to its own clock
+    return {"mode": fields.get("MODE", "reboot"), "at": at, "left": max(0.0, at - time.time())}
 
 
 def nixos():
