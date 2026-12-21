@@ -11,7 +11,9 @@
 # window class, so its windows are not grouped with the others.
 #
 # Every account gets a command `google-chrome-<id>`; every further account
-# also a menu entry "Google Chrome (<name>)". Links from other apps open in
+# also a menu entry "Google Chrome (<name>)" and a link to the default
+# folder's NativeMessagingHosts, so local Claude Code and Claude Desktop
+# find their Claude in Chrome host there too. Links from other apps open in
 # the first account's Chrome.
 {
   lib,
@@ -63,13 +65,22 @@ in {
   environment.systemPackages = map launcher claudeAccounts;
 
   home-manager.sharedModules = [
-    {
+    ({config, ...}: {
+      # Chrome looks up per-user native-messaging hosts in
+      # <user-data-dir>/NativeMessagingHosts; Claude Code and Claude Desktop
+      # register theirs (Claude in Chrome) only in the default folder.
+      home.file = lib.listToAttrs (map (account: {
+          name = ".config/google-chrome-${account.id}/NativeMessagingHosts";
+          value.source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.config/google-chrome/NativeMessagingHosts";
+        })
+        additional);
+
       xdg.desktopEntries = lib.listToAttrs (map (account: {
           name = "google-chrome-${account.id}";
           value = desktopEntry account;
         })
         additional);
-    }
+    })
   ];
 
   environment.persistence = lib.mkIf (persistRoot != null && additional != []) {
