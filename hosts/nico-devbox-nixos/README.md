@@ -86,4 +86,5 @@ The Claude Remote Manager no longer runs here: since 2026-12-17 it is the
 stack `claude_remote_manager` on the home server
 (`modules/stacks/claude_remote_manager`). Its Claude in Chrome reaches the
 Chrome on this desktop through Anthropic's bridge when the extension is
-signed in to the same account.
+signed in to the same account. Chrome starts with the desktop session
+(`modules/google-chrome-autostart.nix`), so this works after every boot.
