@@ -137,7 +137,7 @@ def scheduled_shutdown():
         at = int(fields["USEC"]) / 1000000
     except (KeyError, ValueError):
         return None
-    return {"mode": fields.get("MODE", "reboot"), "at": at, "delay": REBOOT_DELAY}
+    return {"mode": fields.get("MODE", "reboot"), "at": at}
 
 
 def nixos():
@@ -550,6 +550,9 @@ def start(action):
     busy = running_actions()
     if busy:
         return {"ok": False, "error": f"Es läuft bereits: {', '.join(busy)}"}
+    if action in ("switch", "boot") and scheduled_shutdown() is not None:
+        # The scheduled reboot would interrupt it (a diff changes nothing)
+        return {"ok": False, "error": "Ein Neustart oder Herunterfahren ist geplant"}
     if action in ACTIONS:
         # restart: with RemainAfterExit, start would not run a succeeded unit again
         cmd = ["systemctl", "restart", "--no-block", unit(action)]

@@ -1410,19 +1410,23 @@ function countdown(at) {
 // A reboot scheduled with reboot-delayed (logind): cancel or reboot right away
 function scheduledAlert(target, card) {
   const sched = target.status.scheduledShutdown;
-  // In the page's clock: the server's and the phone's may differ
-  const at = now() + (sched.at - target.status.time);
+  // In the page's clock (the server's and the phone's may differ), from
+  // when the status arrived
+  const at = target.fetchedAt + (sched.at - target.status.time);
   const reboot = sched.mode === "reboot";
+  // Only the server's reboot can be cancelled or hurried from here (and
+  // only it warns Jellyfin's viewers); in a VM it was scheduled by hand
+  const host = target.kind === "host";
   return el("div", { class: "alert" }, icon("clock"), el("div", { class: "body" },
     el("div", { class: "head" }, reboot ? "Neustart geplant" : "Herunterfahren geplant", el("span", { class: "mono", "data-countdown": at }, countdown(at))),
-    el("div", { class: "text" }, reboot
-      ? "Über die Steuerzentrale geplant, bekommt wer auf Jellyfin schaut eine Nachricht (sofern Jellyfin erreichbar war)."
-      : "Geplant außerhalb der Steuerzentrale."),
-    el("div", { class: "cta" },
+    el("div", { class: "text" }, host && reboot
+      ? "Deployments sind bis dahin gesperrt. Wurde er hier geplant, hat wer auf Jellyfin schaut eine Nachricht bekommen (sofern Jellyfin erreichbar war)."
+      : "Deployments sind bis dahin gesperrt."),
+    host ? el("div", { class: "cta" },
       actionButton("x", "Abbrechen", () => send(target, "reboot-cancel"), { disabled: card.busy }),
       reboot ? actionButton("reboot", "Sofort neu starten", async () => {
         if (await confirmAction(CONFIRM.reboot(target.name))) send(target, "reboot");
-      }, { kind: "danger", disabled: card.busy }) : null)));
+      }, { kind: "danger", disabled: card.busy }) : null) : null));
 }
 
 // Containers that belong to none of the expected stacks
@@ -1619,7 +1623,7 @@ function renderActions(target, card) {
       state = el("span", { class: `run-state ${kind} ${fresh ? "" : "stale"}` }, el("span", { class: "dot" }), ago(a.finished ?? a.started));
     }
     const when = a?.started ? `\nLetzter Lauf: ${ACTION_STATES[a.status]?.[0] ?? ""}, ${date(a.finished ?? a.started)}` : "";
-    deploy.push(actionButton(action, label, () => act(target, action), { disabled: disabled || !vmRunning, title: ACTION_HINTS[action] + when, state }));
+    deploy.push(actionButton(action, label, () => act(target, action), { disabled: disabled || !vmRunning || (action !== "diff" && !!s?.scheduledShutdown), title: ACTION_HINTS[action] + when, state }));
   }
   const groups = [el("div", { class: "action-group" }, el("span", { class: "group-label" }, "Deployment"), el("div", { class: "buttons" }, deploy))];
 
@@ -1716,7 +1720,8 @@ async function refresh() {
     setLive(false, result.error || "Status nicht abrufbar");
     return;
   }
-  for (const target of result.targets) render(target);
+  const fetchedAt = now();
+  for (const target of result.targets) render({ ...target, fetchedAt });
   setLive(true, `Aktualisiert ${new Date().toLocaleTimeString("de-DE")}`);
 }
 
