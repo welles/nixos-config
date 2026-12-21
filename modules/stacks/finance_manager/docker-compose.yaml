@@ -20,7 +20,8 @@ services:
       # `./tofu.sh output access_audiences`)
       CloudflareAccess__Audience: a267c900cc73295c46cf6ee9835c92c7bcdc73861885ffdefb7b54718193b666
     # EnableBanking__ApplicationId and EnableBanking__PrivateKey (the
-    # application's key, the PEM on one line with \n)
+    # application's key, the PEM on one line with \n); Anthropic__ApiKey
+    # (Claude API, for the categorisation)
     env_file:
       - /run/secrets/finance_manager
     healthcheck:
