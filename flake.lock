@@ -192,11 +192,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797868574,
-        "narHash": "sha256-XmsrSg5UWeXjz0Qd9etW/ZYWHm13itR14xobcRVuGtE=",
+        "lastModified": 1797874729,
+        "narHash": "sha256-mR2Mc2WseBGvsASSaZHSP/yfjDCEIPHXbzw663OyYfc=",
         "owner": "welles",
         "repo": "notes-app",
-        "rev": "0ad8e7b82e5aeb6558ddf3c246f68e1adc9d064d",
+        "rev": "b5acb62fe604511ac0b02e30c8cc21aec0efb437",
         "type": "github"
       },
       "original": {
