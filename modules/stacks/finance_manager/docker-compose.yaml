@@ -1,0 +1,52 @@
+name: finance_manager
+
+# Finance Manager (github.com/welles/finance-manager): fetches the
+# transactions of the C24 account through Enable Banking and analyses them.
+# Published by the server's Cloudflare Tunnel behind Cloudflare Access
+# (cloudflare/apps.tf): the browser logs in with Google. The server checks
+# Access's JWT itself (CloudflareAccess__*), so the port is bound to loopback
+# only.
+#
+# The image runs as UID 1654 (the .NET images' APP_UID); the data directory
+# belongs to it (tmpfiles in modules/stacks/default.nix).
+
+services:
+  finance_manager:
+    container_name: finance_manager
+    environment:
+      TZ: Europe/Berlin
+      CloudflareAccess__TeamDomain: nicowelles.cloudflareaccess.com
+      # Audience tag of the Access application (cloudflare/apps.tf,
+      # `./tofu.sh output access_audiences`)
+      CloudflareAccess__Audience: a267c900cc73295c46cf6ee9835c92c7bcdc73861885ffdefb7b54718193b666
+    healthcheck:
+      # The ASP.NET image has neither curl nor wget
+      test: ["CMD", "dotnet", "FinanceManager.Web.dll", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Pinned to the image of a commit on main (tags: sha-<short sha>); moved
+    # after every green CI run of the app by
+    # .github/workflows/update-finance-manager.yml
+    image: ghcr.io/welles/finance-manager:sha-61ce35e
+    networks:
+      finance_manager:
+        ipv4_address: 10.10.28.10
+    ports:
+      - 127.0.0.1:50280:8080/tcp
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      # SQLite database and Data Protection keys
+      - /mnt/bucket/finance_manager/data:/data:rw
+
+networks:
+  finance_manager:
+    name: finance_manager
+    driver: bridge
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.10.28.0/24

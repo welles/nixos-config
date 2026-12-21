@@ -325,6 +325,14 @@
               "com.sun:auto-snapshot" = "true";
             };
           };
+          "finance_manager" = {
+            type = "zfs_fs";
+            mountpoint = "/mnt/bucket/finance_manager";
+            options = {
+              mountpoint = "legacy";
+              "com.sun:auto-snapshot" = "true";
+            };
+          };
           "red_dead_server" = {
             type = "zfs_fs";
             mountpoint = "/mnt/bucket/red_dead_server";
