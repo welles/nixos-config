@@ -238,9 +238,9 @@
     };
     finance_manager = {
       enabled = true;
-      # Enable Banking (EnableBanking__ApplicationId, EnableBanking__PrivateKey)
-      # comes as the secret finance_manager once the application exists
-      secrets = [];
+      # Enable Banking application (EnableBanking__ApplicationId and its key
+      # EnableBanking__PrivateKey, the PEM with \n), as environment lines
+      secrets = ["finance_manager"];
       # No Caddy proxy: published through the Cloudflare Tunnel behind
       # Cloudflare Access (cloudflare/apps.tf), which is the app's only login.
       proxies = {};

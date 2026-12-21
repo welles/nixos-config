@@ -19,6 +19,10 @@ services:
       # Audience tag of the Access application (cloudflare/apps.tf,
       # `./tofu.sh output access_audiences`)
       CloudflareAccess__Audience: a267c900cc73295c46cf6ee9835c92c7bcdc73861885ffdefb7b54718193b666
+    # EnableBanking__ApplicationId and EnableBanking__PrivateKey (the
+    # application's key, the PEM on one line with \n)
+    env_file:
+      - /run/secrets/finance_manager
     healthcheck:
       # The ASP.NET image has neither curl nor wget
       test: ["CMD", "dotnet", "FinanceManager.Web.dll", "--healthcheck"]
