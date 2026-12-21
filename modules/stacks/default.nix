@@ -236,6 +236,22 @@
         paths = [];
       };
     };
+    finance_manager = {
+      enabled = true;
+      # Enable Banking (EnableBanking__ApplicationId, EnableBanking__PrivateKey)
+      # comes as the secret finance_manager once the application exists
+      secrets = [];
+      # No Caddy proxy: published through the Cloudflare Tunnel behind
+      # Cloudflare Access (cloudflare/apps.tf), which is the app's only login.
+      proxies = {};
+      # Data directory owned by the image's user (APP_UID of the .NET
+      # images); Docker would create a missing one owned by root
+      tmpfiles = ["d /mnt/bucket/finance_manager/data 0750 1654 1654 -"];
+      backup = {
+        enable = false;
+        paths = [];
+      };
+    };
     weight_tracker = {
       enabled = true;
       # Device service tokens (cloudflare/weight-tracker-devices-secret.sh)
