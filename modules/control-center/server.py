@@ -88,8 +88,9 @@ JELLYFIN_MESSAGE_MS = 30000
 REBOOT_MESSAGE = ("Server-Neustart", "Der Server wird in 1 Minute neu gestartet und ist danach in 1–2 Minuten wieder erreichbar.")
 CANCEL_MESSAGE = ("Neustart abgebrochen", "Der Server wird doch nicht neu gestartet.")
 # Sessions told about the scheduled reboot, to tell them of a cancel. The
-# lock is held while warning and while cancelling, so that a cancel waits
-# until every warning is out (and then tells all of them).
+# lock is held across scheduling and warning, and across cancelling and
+# telling, so that a cancel waits until every warning is out (and then
+# tells all of them).
 notified = set()
 notified_lock = threading.Lock()
 
@@ -168,35 +169,33 @@ def warn_viewers():
     """Tells every device that plays something about the reboot; returns a
     note for the page when not every one could be told. The reboot is
     already scheduled: never fails."""
+    notified.clear()
     if not JELLYFIN_URL:
         return None
-    with notified_lock:
-        notified.clear()
+    try:
+        sessions = playing()
+    except Exception as e:  # noqa: BLE001 - the page must learn of the scheduled reboot
+        return f"Die Zuschauer konnten nicht gewarnt werden: {e}"
+    failed = []
+    for s in sessions:
         try:
-            sessions = playing()
-        except Exception as e:  # noqa: BLE001 - the page must learn of the scheduled reboot
-            return f"Die Zuschauer konnten nicht gewarnt werden: {e}"
-        failed = []
-        for s in sessions:
-            try:
-                send_message(s["id"], REBOOT_MESSAGE)
-                notified.add(s["id"])
-            except Exception as e:  # noqa: BLE001 - as above
-                failed.append(f"{s['user']} ({s['device']}): {e}")
+            send_message(s["id"], REBOOT_MESSAGE)
+            notified.add(s["id"])
+        except Exception as e:  # noqa: BLE001 - as above
+            failed.append(f"{s['user']} ({s['device']}): {e}")
     if failed:
         return "Nicht gewarnt: " + "; ".join(failed)
     return None
 
 
 def tell_cancelled():
-    with notified_lock:
-        for session_id in notified:
-            try:
-                send_message(session_id, CANCEL_MESSAGE)
-            except Exception as e:  # noqa: BLE001 - the cancel already happened
-                # The session may have ended meanwhile
-                print(f"Cancel message to Jellyfin session {session_id}: {e}", file=sys.stderr)
-        notified.clear()
+    for session_id in notified:
+        try:
+            send_message(session_id, CANCEL_MESSAGE)
+        except Exception as e:  # noqa: BLE001 - the cancel already happened
+            # The session may have ended meanwhile
+            print(f"Cancel message to Jellyfin session {session_id}: {e}", file=sys.stderr)
+    notified.clear()
 
 
 def helper(request, timeout=60):
@@ -337,13 +336,18 @@ class Handler(BaseHTTPRequestHandler):
             request = {"target": target, "cmd": "vm", "action": action[len("vm-"):]}
         else:
             request = {"target": target, "cmd": "start", "action": action}
-        result = helper(request, timeout=180)
-        if result.get("ok") and action == "reboot-delayed":
-            note = warn_viewers()
-            if note:
-                result["warning"] = note
-        elif result.get("ok") and action == "reboot-cancel":
-            tell_cancelled()
+        if action in ("reboot-delayed", "reboot-cancel"):
+            # warn_viewers and tell_cancelled run under the lock only
+            with notified_lock:
+                result = helper(request, timeout=180)
+                if result.get("ok") and action == "reboot-delayed":
+                    note = warn_viewers()
+                    if note:
+                        result["warning"] = note
+                elif result.get("ok"):
+                    tell_cancelled()
+        else:
+            result = helper(request, timeout=180)
         self.send(200, result)
 
 
