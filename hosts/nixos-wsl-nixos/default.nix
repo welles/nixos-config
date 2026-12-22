@@ -15,6 +15,7 @@
     # without xrdp-audio.nix, as WSLg brings its own PulseAudio server
     ../../modules/cinnamon-panel-windows
     ../../modules/cinnamon-screenshot-shortcut.nix
+    ../../modules/cinnamon-window-positions
     ../../modules/xrdp.nix
     ../../modules/keeper-autostart.nix
     ../../modules/google-chat-unread-title
