@@ -2,6 +2,8 @@ name: red_dead_server
 
 # RedM server (Red Dead Redemption 2 multiplayer, github.com/welles/red-dead-server)
 # for a small group of friends. Players connect with `connect redm.welles.games:50270`.
+# Only players on the allowlist can join: `whitelist add license:...` in the server
+# console (`docker attach red_dead_server_app`, detach with Ctrl+P Ctrl+Q).
 #
 # The image is private (it contains third-party resources without a license to
 # redistribute); Docker pulls it with the login of modules/ghcr-login.nix. On
@@ -9,8 +11,6 @@ name: red_dead_server
 #
 # Secret red_dead_server (env lines):
 #   SV_LICENSE_KEY         Cfx.re server key (portal.cfx.re)
-#   SV_PASSWORD            password players need to join (letters and digits). The
-#                          server is in the public RedM server list, so set it
 #   DB_PASSWORD            password of the database user "redm" (letters and digits)
 #   MARIADB_PASSWORD       the same password, for the database container
 #   MARIADB_ROOT_PASSWORD  root password of the database
@@ -35,7 +35,7 @@ services:
       retries: 3
       start_period: 180s
     # Image of a commit on main (tags: sha-<short sha>)
-    image: ghcr.io/welles/red-dead-server:sha-b8ee0b4
+    image: ghcr.io/welles/red-dead-server:sha-a0e63b1
     networks:
       red_dead_server:
         ipv4_address: 10.10.27.10
