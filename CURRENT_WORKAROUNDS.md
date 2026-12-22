@@ -197,3 +197,31 @@ When removing a workaround, delete its entry here in the same commit.
 - **Remove when:** Wine retains cross-process child window rendering. Check by
   starting MusicFab without the argument, opening a playlist, cancelling the
   converter dialog and seeing whether the page is still drawn.
+
+## RTX 50 GPUs can get stuck in D3cold when passed through to a VM
+
+- **Where:** `modules/windows-gaming-vm/default.nix`
+- **Added:** 2026-12-22
+- **Problem:** While `vfio-pci` holds an RTX 50 GPU, it can fail to wake up
+  from runtime sleep ("Unable to change power state from D3cold to D0,
+  device inaccessible"), see the [Level1Techs thread](https://forum.level1techs.com/t/rtx-50-series-vfio-passthrough-and-unable-to-change-power-state-from-d3cold-to-d0-device-inaccessible/244090).
+  Set as a precaution, not reproduced on our hosts.
+- **Workaround:** `options vfio-pci disable_idle_d3=1` keeps the GPU awake
+  while `vfio-pci` holds it. The NVIDIA driver's own power saving is not
+  affected.
+- **Remove when:** the VM starts several times in a row without the option
+  and `journalctl -k -g D3cold` stays empty.
+
+## Looking Glass B7 starts in a corner instead of fullscreen
+
+- **Where:** `modules/windows-gaming-vm/default.nix` and
+  `modules/windows-gaming-vm/looking-glass-fullscreen.patch`
+- **Added:** 2026-12-22
+- **Problem:** On Wayland the client's first picture has the default window
+  size (1024x768) even with `win:fullScreen=yes`. KWin then keeps that size,
+  so the picture fills only the top left corner of the screen.
+- **Workaround:** The patch waits for the size KWin asks for before the first
+  picture is drawn.
+- **Remove when:** nixpkgs has Looking Glass B8, which waits by itself (the
+  patch then no longer applies). Host and client must have the same version,
+  so update the host in Windows as well.

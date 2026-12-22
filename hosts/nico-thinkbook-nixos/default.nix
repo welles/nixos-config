@@ -56,6 +56,7 @@
     # System
     ../../modules/nix-ld.nix
     ../../modules/no-hibernate.nix
+    ../../modules/windows-gaming-vm
 
     # Services & hardware
     ../../modules/fprintd.nix
@@ -128,5 +129,16 @@
         productId = "cf00";
       }
     ];
+    windowsGamingVm = {
+      gpuPciAddresses = ["0000:01:00.0" "0000:01:00.1"];
+      memoryGiB = 16;
+      diskSize = "300G";
+      # The performance cores; the efficiency cores stay with Linux
+      cpus = [0 1 2 3 4 5 6 7];
+      threadsPerCore = 1;
+      emulatorCpus = "8-19";
+      cpuFeatures = [];
+      laptopGpu = true;
+    };
   };
 }

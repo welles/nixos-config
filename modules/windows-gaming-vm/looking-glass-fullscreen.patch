@@ -1,0 +1,35 @@
+--- a/displayservers/Wayland/wayland.c
++++ b/displayservers/Wayland/wayland.c
+@@ -163,7 +163,16 @@
+         params.borderless, params.resizable))
+     return false;
+ 
+-  if (!waylandEGLInit(params.w, params.h))
++  int width, height;
++  wlWm.desktop->getSize(&width, &height);
++  if (width <= 0 || height <= 0)
++  {
++    width  = params.w;
++    height = params.h;
++    wlWm.desktop->setSize(width, height);
++  }
++
++  if (!waylandEGLInit(width, height))
+     return false;
+ 
+ #ifdef ENABLE_OPENGL
+--- a/displayservers/Wayland/desktops/xdg/xdg.c
++++ b/displayservers/Wayland/desktops/xdg/xdg.c
+@@ -168,6 +168,12 @@
+     }
+   }
+ 
++  // Wait for the size the compositor wants, the first buffer has to match it
++  wl_surface_commit(surface);
++  while (!state.configured)
++    if (wl_display_dispatch(display) < 0)
++      return false;
++
+   return true;
+ }
+ 

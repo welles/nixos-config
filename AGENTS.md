@@ -239,6 +239,7 @@ argument that the host sets in `_module.args`. Common arguments:
 | `lanBridge`                | LAN bridge (`name`, `interface`, `macAddress`).            |
 | `libvirtVms`               | libvirt guests by name (fields: see `libvirt-vm.nix`).     |
 | `virtiofsMounts`           | virtiofs tags by mount point.                              |
+| `windowsGamingVm`          | Windows VM with the GPU (fields: see `windows-gaming-vm`). |
 | `xrdpGlamorExtraDrivers`   | Extra kernel GPU drivers glamor may use in xrdp sessions.  |
 | `xrdpSession`              | Session command xrdp starts; set by `cinnamon.nix` itself. |
 | `xrdpGlamor`               | xrdp's X server runs glamor; set by `xrdp-glamor.nix`.     |
