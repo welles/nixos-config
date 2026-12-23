@@ -325,6 +325,14 @@
               "com.sun:auto-snapshot" = "true";
             };
           };
+          "arcane_codex" = {
+            type = "zfs_fs";
+            mountpoint = "/mnt/bucket/arcane_codex";
+            options = {
+              mountpoint = "legacy";
+              "com.sun:auto-snapshot" = "true";
+            };
+          };
           "weight_tracker" = {
             type = "zfs_fs";
             mountpoint = "/mnt/bucket/weight_tracker";

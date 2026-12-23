@@ -1,0 +1,58 @@
+name: arcane_codex
+
+# Arcane Codex tools (github.com/welles/arcane-codex-character-creator): a
+# character creator and a rulebook reader for the owner's friends' gaming
+# group. Public: published through the Cloudflare Tunnel WITHOUT Cloudflare
+# Access (local.public_apps in cloudflare/apps.tf). The characters stay in the
+# visitors' browsers; the service stores nothing.
+#
+# The rulebook is copyrighted, so it is neither in the image nor in this
+# repository. It lies in /mnt/bucket/arcane_codex/rulebook, put there by hand:
+#   regelwerk.pdf   the PDF
+#   password.txt    the group's password, without which the app hands out
+#                   nothing; if one of the two is missing, only the reader is
+#                   off
+# Both must be readable for UID 1000 (the image's user) and are read at start:
+#   systemctl restart docker-compose-arcane_codex
+
+services:
+  arcane_codex:
+    container_name: arcane_codex
+    cap_drop:
+      - ALL
+    environment:
+      TZ: Europe/Berlin
+      RULEBOOK_FILE: /rulebook/regelwerk.pdf
+      RULEBOOK_PASSWORD_FILE: /rulebook/password.txt
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # Pinned to the image of a commit on main (tags: sha-<short sha>); moved
+    # after every green CI run of the app by
+    # .github/workflows/update-arcane-codex.yml
+    image: ghcr.io/welles/arcane-codex-character-creator:sha-6fd8d27
+    networks:
+      arcane_codex:
+        ipv4_address: 10.10.29.10
+    ports:
+      - 127.0.0.1:50290:8080/tcp
+    read_only: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 2m
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /mnt/bucket/arcane_codex/rulebook:/rulebook:ro
+
+networks:
+  arcane_codex:
+    name: arcane_codex
+    driver: bridge
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.10.29.0/24
