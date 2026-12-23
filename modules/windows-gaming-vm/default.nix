@@ -224,9 +224,11 @@
           </video>
           ${
         # No driver for virtio input before the guest tools are installed
+        # The mouse stays on USB: with the virtio one, almost two of three clicks
+        # never arrived in a busy game (measured on the host and in the game)
         if setup
         then "<input type='tablet' bus='usb'/>"
-        else "<input type='mouse' bus='virtio'/><input type='keyboard' bus='virtio'/>"
+        else "<input type='mouse' bus='usb'/><input type='keyboard' bus='virtio'/>"
       }
           <!-- Ballooning stalls guests with passed-through devices -->
           <memballoon model='none'/>
