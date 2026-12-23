@@ -220,6 +220,26 @@
         paths = [];
       };
     };
+    movie_stick = {
+      enabled = true;
+      # Each device logs in with its own Jellyfin account: no secret
+      secrets = [];
+      # Home network only: no Caddy, no DDNS, no tunnel (port 50230 on all
+      # interfaces for the family VLAN)
+      proxies = {};
+      # Data and cache directories owned by the image's user (APP_UID of
+      # the .NET images); Docker would create missing ones owned by root
+      tmpfiles = [
+        "d /mnt/bucket/movie_stick/data 0750 1654 1654 -"
+        "d /mnt/tank/movie_stick/cache 0750 1654 1654 -"
+      ];
+      # The database only holds what the devices can send again; the cache
+      # can be made again
+      backup = {
+        enable = false;
+        paths = [];
+      };
+    };
     notes = {
       enabled = true;
       # Device service tokens (cloudflare/notes-devices-secret.sh) and the
