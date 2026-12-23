@@ -31,7 +31,7 @@ services:
     # Pinned to the image of a commit on main (tags: sha-<short sha>), which
     # brings the Android app of the same commit; moved after every green CI
     # run of the app by .github/workflows/update-movie-stick.yml
-    image: ghcr.io/welles/movie-stick:sha-d70c84e
+    image: ghcr.io/welles/movie-stick:sha-b80a0c0
     networks:
       movie_stick:
         ipv4_address: 10.10.23.10
