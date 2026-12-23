@@ -1,0 +1,60 @@
+name: movie_stick
+
+# Movie Stick (github.com/welles/movie-stick): picks Jellyfin titles for an
+# Android tablet, transcodes them small with Intel Quick Sync and serves the
+# files and the app (with its self-update) to it. Home network only: no Caddy,
+# no tunnel. The port is published on all interfaces for the family VLAN; the
+# router neither forwards it nor lets it in over IPv6. Every device logs in
+# with its own Jellyfin account, so the service has no secret of its own.
+#
+# The image runs as UID 1654 (the .NET images' APP_UID); the data and cache
+# directories belong to it (tmpfiles in modules/stacks/default.nix).
+
+services:
+  movie_stick:
+    container_name: movie_stick
+    # Quick Sync; the render node is 0666, no extra group needed
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    environment:
+      TZ: Europe/Berlin
+    # Jellyfin through its host port (stacks share no networks)
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    healthcheck:
+      # The ASP.NET image has neither curl nor wget
+      test: ["CMD", "dotnet", "MovieStick.Server.dll", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Pinned to the image of a commit on main (tags: sha-<short sha>), which
+    # brings the Android app of the same commit; moved after every green CI
+    # run of the app by .github/workflows/update-movie-stick.yml
+    image: ghcr.io/welles/movie-stick:sha-554e6a0
+    networks:
+      movie_stick:
+        ipv4_address: 10.10.23.10
+    ports:
+      - 50230:8080/tcp
+    restart: unless-stopped
+    stop_grace_period: 2m
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      # SQLite database (devices, jobs, progress)
+      - /mnt/bucket/movie_stick/data:/data:rw
+      # Transcoded files and images, up to 500 GB; can be thrown away
+      - /mnt/tank/movie_stick/cache:/cache:rw
+      # The libraries under the same paths as in Jellyfin, so its file
+      # paths can be read directly
+      - /mnt/tank/movies:/media/movies:ro
+      - /mnt/tank/shows:/media/shows:ro
+
+networks:
+  movie_stick:
+    name: movie_stick
+    driver: bridge
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 10.10.23.0/24

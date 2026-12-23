@@ -317,6 +317,14 @@
               "com.sun:auto-snapshot" = "true";
             };
           };
+          "movie_stick" = {
+            type = "zfs_fs";
+            mountpoint = "/mnt/bucket/movie_stick";
+            options = {
+              mountpoint = "legacy";
+              "com.sun:auto-snapshot" = "true";
+            };
+          };
           "weight_tracker" = {
             type = "zfs_fs";
             mountpoint = "/mnt/bucket/weight_tracker";
@@ -419,6 +427,17 @@
             options = {
               mountpoint = "legacy";
               "com.sun:auto-snapshot" = "true";
+            };
+          };
+
+          # Movie Stick's transcoded files: up to 500 GB that can be made
+          # again, so not snapshotted
+          "movie_stick" = {
+            type = "zfs_fs";
+            mountpoint = "/mnt/tank/movie_stick";
+            options = {
+              mountpoint = "legacy";
+              "com.sun:auto-snapshot" = "false";
             };
           };
 
