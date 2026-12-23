@@ -2,7 +2,8 @@
 # (tunnel.tf) or the devbox's (devbox.tf). Every entry of `local.apps` gets a
 # route in its tunnel, the DNS record pointing at that tunnel and a Cloudflare
 # Access application in front of it. The login the apps share is in
-# access.tf.
+# access.tf. The few in `local.public_apps` get a route and a DNS record only:
+# everybody on the internet reaches them.
 
 locals {
   account_id = "db8195291393053498a467a4bb121326"
@@ -145,6 +146,21 @@ locals {
     }
   }
 
+  # Apps open to everybody, WITHOUT Cloudflare Access: only for services that
+  # are made for strangers and hold nothing private. Same attributes as above,
+  # as far as they apply.
+  public_apps = {
+    # Character creator for a friend's gaming group, the stack arcane_codex
+    # on the home server (modules/stacks/). Only the rulebook in it is
+    # protected, by a password the app checks itself.
+    arcane-codex = {
+      hostname = "arcane-codex.welles.app"
+      zone     = "welles.app"
+      tunnel   = "schokoladenelch"
+      service  = "http://localhost:50290"
+    }
+  }
+
   # One entry per path of local.apps' bypass_paths, keyed "<app><path>"
   bypass_paths = merge([
     for key, app in local.apps : {
@@ -169,7 +185,8 @@ locals {
   # without cloudflared's Access check
   # (Access lets these requests through without a token; the app
   # authenticates them itself), then the apps, whose requests cloudflared
-  # itself rejects unless they passed the app's Access policies
+  # itself rejects unless they passed the app's Access policies, and last the
+  # public apps, without any check
   app_ingress = {
     for tunnel in keys(local.tunnel_ids) : tunnel => concat(
       [
@@ -194,6 +211,12 @@ locals {
             }
             disable_chunked_encoding = app.disable_chunked_encoding
           }
+        } if app.tunnel == tunnel
+      ],
+      [
+        for app in local.public_apps : {
+          hostname = app.hostname
+          service  = app.service
         } if app.tunnel == tunnel
       ],
     )
@@ -368,6 +391,17 @@ output "access_audiences" {
 
 resource "cloudflare_dns_record" "app" {
   for_each = local.apps
+
+  zone_id = local.zone_ids[each.value.zone]
+  name    = each.value.hostname
+  type    = "CNAME"
+  content = "${local.tunnel_ids[each.value.tunnel]}.cfargotunnel.com"
+  proxied = true
+  ttl     = 1
+}
+
+resource "cloudflare_dns_record" "public_app" {
+  for_each = local.public_apps
 
   zone_id = local.zone_ids[each.value.zone]
   name    = each.value.hostname

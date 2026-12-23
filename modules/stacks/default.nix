@@ -240,6 +240,22 @@
         paths = [];
       };
     };
+    arcane_codex = {
+      enabled = true;
+      # The password of the rulebook lies next to the PDF, see the compose file
+      secrets = [];
+      # No Caddy proxy: published through the Cloudflare Tunnel, open to
+      # everybody (public_apps in cloudflare/apps.tf)
+      proxies = {};
+      # Rulebook PDF and password, put there by hand; owned by the image's
+      # user (node)
+      tmpfiles = ["d /mnt/bucket/arcane_codex/rulebook 0750 1000 1000 -"];
+      # Only holds the copy of a PDF the owner has elsewhere
+      backup = {
+        enable = false;
+        paths = [];
+      };
+    };
     notes = {
       enabled = true;
       # Device service tokens (cloudflare/notes-devices-secret.sh) and the
