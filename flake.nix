@@ -48,6 +48,10 @@
       url = "github:nix-community/NixOS-WSL";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    nix-index-database = {
+      url = "github:nix-community/nix-index-database";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
     # Own nixpkgs on purpose: its Gradle dependency lock is recorded against it.
     notes.url = "github:welles/notes-app";
     # Vencord's development branch, the same one Vesktop's own updater

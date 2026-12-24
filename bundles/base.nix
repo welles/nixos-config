@@ -6,6 +6,7 @@
     ../modules/home-manager-user.nix
     ../modules/keyboard.nix
     ../modules/locale-de.nix
+    ../modules/nix-index.nix
     ../modules/nix-settings.nix
     ../modules/nixos-tools
     ../modules/packages/btop.nix
@@ -15,6 +16,8 @@
     ../modules/packages/jq.nix
     ../modules/packages/starship.nix
     ../modules/packages/tmux.nix
+    ../modules/packages/zoxide.nix
+    ../modules/packages/zsh-fzf-tab.nix
     ../modules/shell.nix
     ../modules/sops-systemd-activation.nix
     ../modules/sudo.nix
