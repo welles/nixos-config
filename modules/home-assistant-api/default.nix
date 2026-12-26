@@ -2,14 +2,11 @@
 # REST and WebSocket APIs from every login shell, mainly so Claude Code can
 # change its configuration (dashboards, automations, helpers, …).
 #
-# Exports `HASS_SERVER` and `HASS_TOKEN` and installs two clients that read
-# them: `hass-cli` for REST (`hass-cli raw get /api/config`) and `ha-ws`
-# for WebSocket commands
-# (`ha-ws lovelace/config '{"url_path":"dashboard-zuhause"}'`).
-#
-# Workaround: ha-ws only exists because hass-cli's own `raw ws` fails on
-# Python 3.14. Drop it once `hass-cli raw ws get_config` works again (see
-# CURRENT_WORKAROUNDS.md).
+# Exports `HASS_SERVER` and `HASS_TOKEN` and installs `hass-cli`, which reads
+# them, for REST (`hass-cli raw get /api/config`) and WebSocket commands
+# (`hass-cli raw ws lovelace/config --json '{"url_path":"dashboard-zuhause"}'`).
+# `raw ws` prints Home Assistant's whole answer and exits 0 even if the command
+# failed, so check `success` in it.
 #
 # The long-lived access token is the same on every host and lives in this
 # module's secrets.yaml; it is read from the decrypted secret at shell
@@ -17,20 +14,13 @@
 {
   config,
   lib,
-  pkgs,
   user,
   homeAssistantUrl,
   ...
 }: let
   token = config.sops.secrets."home-assistant-token".path;
-  ha-ws = pkgs.writers.writePython3Bin "ha-ws" {
-    libraries = ps: [ps.websockets];
-    flakeIgnore = ["E501"];
-  } (builtins.readFile ./ha-ws.py);
 in {
   imports = [../packages/home-assistant-cli.nix];
-
-  environment.systemPackages = [ha-ws];
 
   sops.secrets."home-assistant-token" = {
     sopsFile = ./secrets.yaml;
