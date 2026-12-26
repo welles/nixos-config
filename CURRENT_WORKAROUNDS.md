@@ -36,6 +36,19 @@ When removing a workaround, delete its entry here in the same commit.
   by disabling the watcher in a test repository and pulling a fast-forward.
   The branch and graph should show the new HEAD without F5.
 
+## Python 3.14: documentation build doesn't find search_scorer.js
+
+- **Where:** `modules/packages/python3.nix`
+- **Added:** 2026-12-26
+- **Problem:** nixpkgs runs Sphinx from the root of the Python source, but
+  `Doc/conf.py` names `tools/static/search_scorer.js` relative to `Doc/`. The
+  `doc` output of Python 3.14.11 fails to build and with it every host that
+  installs `python3` (`nixos-wsl-nixos`, `nico-devbox-nixos`).
+- **Workaround:** Python gets a `doc` output built with the corrected path.
+  Python itself is not rebuilt.
+- **Remove when:** the documentation builds without the override:
+  `nix build --no-link .#nixosConfigurations.nixos-wsl-nixos.pkgs.python3.doc`
+
 ## mcp-nixos: a fastmcp test fails with the current mcp 1.x
 
 - **Where:** `modules/packages/mcp-nixos.nix`
