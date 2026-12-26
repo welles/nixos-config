@@ -121,18 +121,6 @@ When removing a workaround, delete its entry here in the same commit.
   a PWA's `document.title` to `Posteingang (3)` and check that `xprop
   _NET_WM_NAME` on its window includes `(3)`.
 
-## video2x: GCC 16 defaults to C++20
-
-- **Where:** `modules/packages/video2x.nix`
-- **Added:** 2026-10-02
-- **Problem:** Under C++20, `path::u8string()` returns `std::u8string`, which
-  fmt/spdlog refuse to format, so video2x fails to build with GCC 16.
-- **Workaround:** Builds with `-fno-char8_t` to restore the pre-C++20 `char`
-  behaviour.
-- **Remove when:** The unpatched `pkgs.video2x` builds again, e.g. it is in
-  the binary cache:
-  `nix path-info --store https://cache.nixos.org $(nix eval --raw .#nixosConfigurations.nico-desktop-nixos.pkgs.video2x.outPath)`
-
 ## Wine needs `/var/lib/dbus/machine-id`
 
 - **Where:** `modules/wine-machine-id.nix` (imported by `modules/packages/bottles.nix`,
