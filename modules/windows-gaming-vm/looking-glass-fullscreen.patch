@@ -1,5 +1,5 @@
---- a/displayservers/Wayland/wayland.c
-+++ b/displayservers/Wayland/wayland.c
+--- a/client/displayservers/Wayland/wayland.c
++++ b/client/displayservers/Wayland/wayland.c
 @@ -163,7 +163,16 @@
          params.borderless, params.resizable))
      return false;
@@ -18,8 +18,8 @@
      return false;
  
  #ifdef ENABLE_OPENGL
---- a/displayservers/Wayland/desktops/xdg/xdg.c
-+++ b/displayservers/Wayland/desktops/xdg/xdg.c
+--- a/client/displayservers/Wayland/desktops/xdg/xdg.c
++++ b/client/displayservers/Wayland/desktops/xdg/xdg.c
 @@ -168,6 +168,12 @@
      }
    }
