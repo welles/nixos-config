@@ -36,6 +36,44 @@ When removing a workaround, delete its entry here in the same commit.
   by disabling the watcher in a test repository and pulling a fast-forward.
   The branch and graph should show the new HEAD without F5.
 
+## mcp-nixos: a fastmcp test fails with the current mcp 1.x
+
+- **Where:** `modules/packages/mcp-nixos.nix`
+- **Added:** 2026-12-26
+- **Problem:** The fastmcp 3.4.7 test `test_storage_data_structure` compares
+  the stored OAuth client with a fixed snapshot. The mcp library now adds the
+  field `issuer`, so the test fails and with it the build of mcp-nixos.
+- **Workaround:** mcp-nixos gets a fastmcp that skips this one test.
+- **Remove when:** the package builds without the override:
+  `nix build --no-link .#nixosConfigurations.nico-thinkbook-nixos.pkgs.mcp-nixos`
+
+## Mission Center: build fails with Cargo 1.100
+
+- **Where:** `modules/packages/mission-center.nix`
+- **Added:** 2026-12-26
+- **Problem:** Cargo 1.100 changed the layout of its build directory. The
+  nvtop source nixpkgs puts there is no longer found, so the build tries to
+  download it and fails without network access.
+- **Workaround:** Puts nvtop into the new directory, the same change as in
+  [nixpkgs PR #607267](https://github.com/NixOS/nixpkgs/pull/607267).
+- **Remove when:** that PR is in the pinned nixpkgs, i.e. the package builds
+  without the override:
+  `nix build --no-link .#nixosConfigurations.nico-thinkbook-nixos.pkgs.mission-center`
+
+## Solaar: hid-parser needs flit-core 3
+
+- **Where:** `modules/packages/solaar.nix`
+- **Added:** 2026-12-26
+- **Problem:** hid-parser 0.1.0 requires `flit_core<4`, but nixpkgs' default
+  is flit-core 4, so hid-parser fails to build and with it Solaar on every
+  host that has it (ThinkPad, ThinkBook, desktop).
+- **Workaround:** Solaar gets a hid-parser built with `flit-core_3`, the same
+  change as in [nixpkgs PR #607160](https://github.com/NixOS/nixpkgs/pull/607160).
+- **Remove when:** that PR is in the pinned nixpkgs. The override then fails
+  to evaluate, because hid-parser no longer takes `flit-core`. Check with
+  `nix build --no-link .#nixosConfigurations.nico-thinkbook-nixos.pkgs.solaar`,
+  which builds the package without the override.
+
 ## TeamSpeak 6 client: beta5.2 tarball removed upstream
 
 - **Where:** `modules/packages/teamspeak6-client.nix`
