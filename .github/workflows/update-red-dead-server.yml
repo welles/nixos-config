@@ -1,0 +1,82 @@
+name: Update Red Dead Server
+
+# Sets the image tag of the red_dead_server stack to a new commit, so the
+# server runs it with its next deploy. Started by the app repository
+# (welles/red-dead-server) once the image
+# ghcr.io/welles/red-dead-server:sha-<commit> has started cleanly with an empty
+# database and is pushed, with that commit as `rev`. The stack is not a flake
+# input, so flake.lock is not touched and no host build is needed: only the tag
+# in the compose file changes.
+#
+# Repository and package are private, and this repository's token can read
+# neither: this workflow can check neither that `rev` is newer than the current
+# tag nor that the image exists. The app's workflow only starts it after the
+# push, and cancels an older build on main when a newer commit is pushed (this
+# workflow's runs are queued, not run in parallel).
+
+concurrency:
+  group: red-dead-server-image
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: "Full commit SHA of welles/red-dead-server whose image was pushed"
+        required: true
+
+env:
+  COMPOSE_FILE: modules/stacks/red_dead_server/docker-compose.yaml
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Check the new commit
+        id: check
+        env:
+          REV: ${{ inputs.rev }}
+        run: |
+          if [[ ! "$REV" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::rev must be a full 40-character commit SHA, got '$REV'"
+            exit 1
+          fi
+          current=$(grep -oP 'image: ghcr\.io/welles/red-dead-server:sha-\K[0-9a-f]+' "$COMPOSE_FILE" || true)
+          if [[ -z "$current" ]]; then
+            echo "::error file=$COMPOSE_FILE::no image ghcr.io/welles/red-dead-server:sha-… found"
+            exit 1
+          fi
+          new=${REV:0:7}
+          echo "tag=sha-$new" >> "$GITHUB_OUTPUT"
+          if [[ "$REV" == "$current"* ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "red_dead_server is already at sha-$current. Stopping early."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "red_dead_server: sha-$current -> sha-$new"
+          fi
+
+      - name: Set the image tag
+        if: steps.check.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          sed -i -E "s|(image: ghcr\.io/welles/red-dead-server:)sha-[0-9a-f]+|\1$TAG|" "$COMPOSE_FILE"
+          git diff --exit-code --quiet "$COMPOSE_FILE" && { echo "::error::no tag was replaced"; exit 1; }
+          git diff
+
+      - name: Commit and push changes
+        if: steps.check.outputs.changed == 'true'
+        uses: planetscale/ghcommit-action@v0.2.22
+        with:
+          commit_message: "chore(red_dead_server): update image to ${{ steps.check.outputs.tag }}"
+          repo: ${{ github.repository }}
+          branch: ${{ github.ref_name }}
+          file_pattern: ${{ env.COMPOSE_FILE }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
