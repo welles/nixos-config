@@ -344,6 +344,8 @@
       enabled = true;
       secrets = ["red_dead_server"];
       proxies = {};
+      # Caught script errors, owned by the image's user (redm)
+      tmpfiles = ["d /mnt/bucket/red_dead_server/faultlog 0750 999 999 -"];
       backup = {
         enable = false;
         paths = [];

@@ -35,7 +35,7 @@ services:
       retries: 3
       start_period: 180s
     # Image of a commit on main (tags: sha-<short sha>)
-    image: ghcr.io/welles/red-dead-server:sha-24c6640
+    image: ghcr.io/welles/red-dead-server:sha-ec5ae64
     networks:
       red_dead_server:
         ipv4_address: 10.10.27.10
@@ -51,6 +51,9 @@ services:
     tty: true
     volumes:
       - /etc/localtime:/etc/localtime:ro
+      # Script errors the server has caught; a new image would start without them.
+      # The image's user (uid 999) has to own it, see tmpfiles in modules/stacks/default.nix
+      - /mnt/bucket/red_dead_server/faultlog:/opt/redm/server-data/resources/[data]/faultlog/data:rw
 
   red_dead_server_db:
     container_name: red_dead_server_db
