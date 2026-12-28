@@ -21,14 +21,20 @@ const pushes = {
 };
 
 function appKey(win) {
-    // Leave dialogs, fixed-size windows, desktop stickies and picture-in-picture alone.
+    // Leave dialogs, fixed-size windows and picture-in-picture alone.
     if (!win || win.get_window_type() !== Meta.WindowType.NORMAL || win.get_transient_for() ||
         !win.resizeable || !win.allows_move() || win.is_fullscreen() || win.is_skip_taskbar() ||
-        (win.is_above() && win.is_on_all_workspaces()) || !win.get_wm_class())
+        (win.is_above() && win.is_on_all_workspaces()))
+        return null;
+
+    // Stickies manages each note's bounds itself. Its skip-taskbar hint can
+    // arrive after map, but the note already has its own class and role.
+    const wmClass = win.get_wm_class();
+    if (!wmClass || wmClass === 'notes-sticky' || win.get_role() === 'notes-sticky')
         return null;
 
     // Chrome web apps share the browser's class but have distinct instances.
-    return JSON.stringify([win.get_wm_class(), win.get_wm_class_instance()]);
+    return JSON.stringify([wmClass, win.get_wm_class_instance()]);
 }
 
 function positionOf(win) {
