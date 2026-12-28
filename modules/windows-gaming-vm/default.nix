@@ -550,9 +550,14 @@
     desktopName = "Windows Gaming";
     comment = "Windows VM on the NVIDIA GPU";
     exec = name;
-    icon = "computer";
+    icon = name;
     categories = ["Game"];
+    keywords = ["VM" "RedM"];
   };
+
+  icon = pkgs.runCommand "${name}-icon" {} ''
+    install -Dm444 ${./icon.svg} $out/share/icons/hicolor/scalable/apps/${name}.svg
+  '';
 in {
   imports = [../libvirtd.nix];
 
@@ -574,6 +579,7 @@ in {
       else launcher
     )
     desktopItem
+    icon
   ];
 
   boot = {
