@@ -47,6 +47,7 @@
     ../../modules/nix-ld.nix
     ../../modules/no-hibernate.nix
     ../../modules/minecraft-modding.nix
+    ../../modules/windows-gaming-vm
 
     # Services & hardware
     ../../modules/easyeffects-voice-mic.nix
@@ -115,5 +116,22 @@
     extraGroups = ["wheel"];
     homeAssistantUrl = "https://homeassistant.welles.app";
     unifiUrl = "https://unifi";
+    windowsGamingVm = {
+      gpuPciAddresses = ["0000:09:00.0" "0000:09:00.1"];
+      memoryGiB = 32;
+      diskSize = "220G";
+      # One half of the 5950X (cores that share their L3 cache), both threads
+      # of each core
+      cpus = [0 16 1 17 2 18 3 19 4 20 5 21 6 22 7 23];
+      threadsPerCore = 2;
+      emulatorCpus = "8-15,24-31";
+      cpuFeatures = ["topoext"];
+      laptopGpu = false;
+      onlyGpu = true;
+      usbDevices = [
+        "046d:c548" # Logitech receiver (keyboard and mouse)
+        "046d:0b1c" # Logitech A50 headset
+      ];
+    };
   };
 }

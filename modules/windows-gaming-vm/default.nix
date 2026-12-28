@@ -6,9 +6,10 @@
 # keyboard and mouse (SPICE).
 #
 # The host needs a second GPU (usually the CPU's integrated one) that drives
-# the desktop, IOMMU enabled in the firmware (VT-d/AMD-Vi), and a monitor or
-# HDMI/DisplayPort dummy plug on the NVIDIA GPU, which otherwise renders no
-# picture Looking Glass could capture.
+# the desktop, virtualization and IOMMU enabled in the firmware (VT-x/SVM,
+# VT-d/AMD-Vi), and a monitor or HDMI/DisplayPort dummy plug on the NVIDIA
+# GPU, which otherwise renders no picture Looking Glass could capture. Hosts
+# without a second GPU: see "Only one GPU" below.
 #
 # `windows-gaming` (also in the menu):
 #   windows-gaming         start the VM, or reconnect to the running one
@@ -23,7 +24,21 @@
 # names the program. While the VM runs, Linux has no NVIDIA GPU, monitors on
 # its outputs are off and the computer does not suspend.
 #
-# First installation:
+# Only one GPU (`onlyGpu = true`): Linux and Windows take turns. Starting the
+# VM asks for confirmation, then ends the desktop session WITH ALL ITS
+# PROGRAMS and gives Windows the GPU with its monitors and the USB devices in
+# `usbDevices` (keyboard, mouse, headset). Shutting Windows down brings the
+# login screen back. Looking Glass and SPICE are not used, and there is no
+# setup window: the installation appears on the monitors.
+#   - Linux keeps running without a screen: network, containers, services.
+#   - If the VM does not start, the login screen returns; the reason is in
+#     `journalctl -b -u 'windows-gaming@*'`.
+#   - If Windows hangs or the screen stays black, press the computer's power
+#     button briefly: Linux shuts down in an orderly way, but waits up to
+#     five minutes for Windows.
+#
+# First installation (with onlyGpu, skip the Looking Glass parts; in step 3
+# install the guest tools before the first normal start, for the network):
 #   1. Download the Windows 11 ISO from Microsoft and copy it to
 #      /var/lib/libvirt/images/windows-11.iso (readable for everyone).
 #   2. `windows-gaming setup`. No disk is shown at first: "Load driver",
@@ -67,6 +82,9 @@
 #   cpuFeatures      extra CPU features; ["topoext"] on AMD with SMT
 #   laptopGpu        whether the GPU is a laptop GPU, whose Windows driver
 #                    needs a battery (battery.asl)
+#   onlyGpu          whether the desktop runs on this GPU as well
+#   usbDevices       "vendor:product" IDs of USB devices Windows gets while it
+#                    runs (needed with onlyGpu, otherwise usually [])
 {
   config,
   lib,
@@ -116,6 +134,66 @@
       <readonly/>
       ${lib.optionalString (order != null) "<boot order='${toString order}'/>"}
     </disk>
+  '';
+
+  # "046d:c548" -> <hostdev>; an unplugged device does not stop the VM
+  usbHostdev = id: let
+    parts = lib.splitString ":" id;
+  in ''
+    <hostdev mode='subsystem' type='usb' managed='yes'>
+      <source startupPolicy='optional'>
+        <vendor id='0x${builtins.elemAt parts 0}'/>
+        <product id='0x${builtins.elemAt parts 1}'/>
+      </source>
+    </hostdev>
+  '';
+
+  # Picture, sound, keyboard and mouse in a window of the Linux desktop
+  windowDevices = setup: ''
+    <graphics type='spice' port='${toString spicePort}' autoport='no' listen='127.0.0.1'>
+      <listen type='address' address='127.0.0.1'/>
+      <image compression='off'/>
+    </graphics>
+    <channel type='spicevmc'>
+      <target type='virtio' name='com.redhat.spice.0'/>
+    </channel>
+    <sound model='ich9'>
+      <audio id='1'/>
+    </sound>
+    <audio id='1' type='spice'/>
+    <!-- Without an emulated screen the GPU's is the only one. Its fixed
+         slot keeps the other devices where they are in both variants;
+         otherwise Windows takes them for new hardware. -->
+    <video>
+      ${
+      if setup
+      then "<model type='vga'/><address type='pci' domain='0x0000' bus='0x00' slot='0x10' function='0x0'/>"
+      else "<model type='none'/>"
+    }
+    </video>
+    ${
+      # No driver for virtio input before the guest tools are installed
+      # The mouse stays on USB: with the virtio one, almost two of three clicks
+      # never arrived in a busy game (measured on the host and in the game)
+      if setup
+      then "<input type='tablet' bus='usb'/>"
+      else "<input type='mouse' bus='usb'/><input type='keyboard' bus='virtio'/>"
+    }
+  '';
+
+  # The GPU's own monitors and the real USB devices
+  directDevices = ''
+    <controller type='usb' model='qemu-xhci' ports='15'/>
+    <video><model type='none'/></video>
+  '';
+
+  lookingGlassMemory = ''
+    <qemu:commandline>
+      <qemu:arg value='-device'/>
+      <qemu:arg value="{'driver':'ivshmem-plain','id':'shmem0','memdev':'looking-glass','bus':'pcie.0','addr':'0x11'}"/>
+      <qemu:arg value='-object'/>
+      <qemu:arg value="{'qom-type':'memory-backend-file','id':'looking-glass','mem-path':'/dev/kvmfr0','size':${toString (sharedMemoryMiB * 1024 * 1024)},'share':true}"/>
+    </qemu:commandline>
   '';
 
   # Both variants are the same domain (name, UUID, EFI variables, TPM)
@@ -201,51 +279,23 @@
           <tpm model='tpm-crb'>
             <backend type='emulator' version='2.0'/>
           </tpm>
-          <graphics type='spice' port='${toString spicePort}' autoport='no' listen='127.0.0.1'>
-            <listen type='address' address='127.0.0.1'/>
-            <image compression='off'/>
-          </graphics>
-          <channel type='spicevmc'>
-            <target type='virtio' name='com.redhat.spice.0'/>
-          </channel>
-          <sound model='ich9'>
-            <audio id='1'/>
-          </sound>
-          <audio id='1' type='spice'/>
-          <!-- Without an emulated screen the GPU's is the only one. Its fixed
-               slot keeps the other devices where they are in both variants;
-               otherwise Windows takes them for new hardware. -->
-          <video>
-            ${
-        if setup
-        then "<model type='vga'/><address type='pci' domain='0x0000' bus='0x00' slot='0x10' function='0x0'/>"
-        else "<model type='none'/>"
-      }
-          </video>
           ${
-        # No driver for virtio input before the guest tools are installed
-        # The mouse stays on USB: with the virtio one, almost two of three clicks
-        # never arrived in a busy game (measured on the host and in the game)
-        if setup
-        then "<input type='tablet' bus='usb'/>"
-        else "<input type='mouse' bus='usb'/><input type='keyboard' bus='virtio'/>"
+        if vm.onlyGpu
+        then directDevices
+        else windowDevices setup
       }
+          ${lib.concatMapStrings usbHostdev vm.usbDevices}
           <!-- Ballooning stalls guests with passed-through devices -->
           <memballoon model='none'/>
         </devices>
-        <qemu:commandline>
-          <qemu:arg value='-device'/>
-          <qemu:arg value="{'driver':'ivshmem-plain','id':'shmem0','memdev':'looking-glass','bus':'pcie.0','addr':'0x11'}"/>
-          <qemu:arg value='-object'/>
-          <qemu:arg value="{'qom-type':'memory-backend-file','id':'looking-glass','mem-path':'/dev/kvmfr0','size':${toString (sharedMemoryMiB * 1024 * 1024)},'share':true}"/>
-        </qemu:commandline>
+        ${lib.optionalString (!vm.onlyGpu) lookingGlassMemory}
       </domain>
     '';
 
   # Runs as root in libvirtd; its stderr ends up in the error of `virsh start`
   gpuHook = pkgs.writeShellApplication {
     name = "${name}-gpu-hook";
-    runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.kmod pkgs.lsof config.systemd.package];
+    runtimeInputs = [pkgs.coreutils pkgs.gawk pkgs.gnugrep pkgs.kmod pkgs.lsof config.systemd.package];
     text = ''
       [[ "$1" == ${name} ]] || exit 0
 
@@ -254,6 +304,7 @@
       # Services that keep the driver in use, stopped while the VM runs
       services=(nvidia-powerd nvidia-persistenced nvidia-power-brake-clock-cap)
       stopped=/run/${name}-stopped-services
+      only_gpu=${lib.boolToString vm.onlyGpu}
       inhibitor=${name}-inhibit-sleep
 
       # Tells KWin (udev events) that the GPU's DRM device is gone or back. It
@@ -266,6 +317,26 @@
         udevadm settle --timeout=5 || true
       }
 
+      # The text console draws on the GPU and keeps its driver in use
+      console() {
+        local vt
+        for vt in /sys/class/vtconsole/vtcon*; do
+          if grep -q "frame buffer" "$vt/name"; then
+            echo "$1" >"$vt/bind" || true
+          fi
+        done
+      }
+
+      # Ends the desktop session with all its programs
+      end_desktop() {
+        local uid
+        uid="$(id -u ${user})"
+        # The login manager first, it would show a new login screen
+        systemctl stop display-manager.service || true
+        loginctl terminate-seat seat0 || true
+        systemctl stop "user@$uid.service" || true
+      }
+
       restore() {
         systemctl stop "$inhibitor" 2>/dev/null || true
         # libvirt hands the GPU back around the time this runs
@@ -274,7 +345,7 @@
           sleep 0.5
         done
         if [[ -d /sys/module/nvidia_drm ]]; then
-          announce add
+          "$only_gpu" || announce add
         else
           modprobe nvidia_drm
         fi
@@ -285,6 +356,10 @@
             systemctl start --no-block "$service" || true
           done <"$stopped"
           rm -f "$stopped"
+        fi
+        if "$only_gpu"; then
+          console 1
+          systemctl start --no-block display-manager.service || true
         fi
       }
 
@@ -298,13 +373,18 @@
           fi
         done
 
+        if "$only_gpu"; then
+          end_desktop
+          console 0
+        fi
+
         [[ -d /sys/module/nvidia ]] || return 0
         local nodes=() node
         for node in /dev/nvidia* "$gpu"/drm/card* "$gpu"/drm/renderD*; do
           node="''${node/#"$gpu"\/drm//dev/dri}"
           [[ -c "$node" ]] && nodes+=("$node")
         done
-        announce remove
+        "$only_gpu" || announce remove
         # modprobe -r refuses modules in use, so nothing can crash here
         for _ in {1..20}; do
           modprobe -r nvidia_drm nvidia_uvm nvidia_modeset nvidia 2>/dev/null || true
@@ -403,6 +483,68 @@
     '';
   };
 
+  # With only one GPU: runs in windows-gaming@.service, because starting the VM
+  # ends the desktop session it was started from
+  starter = pkgs.writeShellApplication {
+    name = "${name}-start";
+    runtimeInputs = [config.virtualisation.libvirtd.package];
+    text = ''
+      export LIBVIRT_DEFAULT_URI=qemu:///system
+      case "$1" in
+        play) xml=${domainXml false} ;;
+        setup) xml=${domainXml true} ;;
+        *) exit 2 ;;
+      esac
+      virsh define "$xml"
+      virsh start ${name}
+    '';
+  };
+
+  onlyGpuLauncher = pkgs.writeShellApplication {
+    inherit name;
+    runtimeInputs = [
+      config.systemd.package
+      config.virtualisation.libvirtd.package
+      pkgs.coreutils
+      pkgs.kdePackages.kdialog
+    ];
+    text = ''
+      export LIBVIRT_DEFAULT_URI=qemu:///system
+
+      fail() {
+        echo "${name}: $1" >&2
+        kdialog --title "Windows Gaming" --error "$1" 2>/dev/null || true
+        exit 1
+      }
+
+      mode="''${1:-play}"
+      case "$mode" in
+        play) ;;
+        setup) [[ -r ${windowsIso} ]] || fail "The Windows ISO is missing: ${windowsIso}" ;;
+        stop) exec virsh shutdown ${name} ;;
+        *)
+          echo "Usage: ${name} [play|setup|stop]" >&2
+          exit 2
+          ;;
+      esac
+
+      # Everything that can be checked while there still is a desktop
+      [[ -c /dev/kvm ]] || fail "Virtualization is disabled in the firmware."
+      [[ -b /dev/zvol/${zvol} ]] || fail "The disk of the VM is missing: ${zvol}"
+      state="$(LC_ALL=C virsh domstate ${name} 2>/dev/null || true)"
+      case "$state" in
+        "" | "shut off" | crashed) ;;
+        *) fail "The VM is $state." ;;
+      esac
+
+      kdialog --title "Windows Gaming" --warningcontinuecancel \
+        "Windows takes over the screen. This ends your session: all open programs are closed and unsaved work is lost." \
+        --continue-label "Start Windows" || exit 0
+      systemctl start --no-block "${name}@$mode.service" ||
+        fail "The VM could not be started."
+    '';
+  };
+
   desktopItem = pkgs.makeDesktopItem {
     inherit name;
     desktopName = "Windows Gaming";
@@ -419,22 +561,33 @@ in {
       assertion = lib.mod (builtins.length vm.cpus) vm.threadsPerCore == 0;
       message = "windowsGamingVm.cpus must hold every thread of each core.";
     }
+    {
+      assertion = vm.onlyGpu -> vm.usbDevices != [];
+      message = "windowsGamingVm.onlyGpu needs a keyboard and a mouse in usbDevices.";
+    }
   ];
 
-  environment.systemPackages = [launcher desktopItem];
+  environment.systemPackages = [
+    (
+      if vm.onlyGpu
+      then onlyGpuLauncher
+      else launcher
+    )
+    desktopItem
+  ];
 
   boot = {
     # Shared memory for the picture, as DMA buffer
-    extraModulePackages = [config.boot.kernelPackages.kvmfr];
-    kernelModules = ["kvmfr" "vfio-pci"];
+    extraModulePackages = lib.mkIf (!vm.onlyGpu) [config.boot.kernelPackages.kvmfr];
+    kernelModules = lib.optional (!vm.onlyGpu) "kvmfr" ++ ["vfio-pci"];
     # disable_idle_d3: see CURRENT_WORKAROUNDS.md (RTX 50 stuck in D3cold)
     extraModprobeConfig = ''
-      options kvmfr static_size_mb=${toString sharedMemoryMiB}
+      ${lib.optionalString (!vm.onlyGpu) "options kvmfr static_size_mb=${toString sharedMemoryMiB}"}
       options vfio-pci disable_idle_d3=1
     '';
   };
 
-  services.udev.extraRules = ''
+  services.udev.extraRules = lib.mkIf (!vm.onlyGpu) ''
     SUBSYSTEM=="kvmfr", OWNER="${user}", GROUP="qemu-libvirtd", MODE="0660"
   '';
 
@@ -442,7 +595,7 @@ in {
   # GPU open until it exits, even after closing everything properly. KWin
   # cannot exit while the desktop runs, so it only gets Mesa's drivers.
   # Programs KWin starts itself (global shortcuts) may inherit this.
-  systemd.user.services.plasma-kwin_wayland = {
+  systemd.user.services.plasma-kwin_wayland = lib.mkIf (!vm.onlyGpu) {
     overrideStrategy = "asDropin";
     enableDefaultPath = false;
     environment = {
@@ -461,14 +614,35 @@ in {
           "/dev/null", "/dev/full", "/dev/zero",
           "/dev/random", "/dev/urandom",
           "/dev/ptmx", "/dev/kvm",
-          "/dev/userfaultfd", "/dev/kvmfr0"
+          "/dev/userfaultfd"${lib.optionalString (!vm.onlyGpu) '', "/dev/kvmfr0"''}
         ]
       '';
     };
     hooks.qemu.${name} = lib.getExe gpuHook;
   };
 
+  # The user may start exactly these two services without a password
+  security.polkit.extraConfig = lib.mkIf vm.onlyGpu ''
+    polkit.addRule(function(action, subject) {
+      if (action.id == "org.freedesktop.systemd1.manage-units" &&
+          subject.user == "${user}" &&
+          action.lookup("verb") == "start" &&
+          (action.lookup("unit") == "${name}@play.service" ||
+           action.lookup("unit") == "${name}@setup.service")) {
+        return polkit.Result.YES;
+      }
+    });
+  '';
+
   systemd = {
+    services."${name}@" = lib.mkIf vm.onlyGpu {
+      description = "Start the Windows gaming VM (%i)";
+      after = ["libvirtd.service"];
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${lib.getExe starter} %i";
+      };
+    };
     tmpfiles.rules = ["d /var/lib/libvirt/images 0711 root root -"];
     services."${name}-disk" = {
       description = "Create the disk of the Windows gaming VM";

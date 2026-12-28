@@ -139,6 +139,8 @@
       emulatorCpus = "8-19";
       cpuFeatures = [];
       laptopGpu = true;
+      onlyGpu = false;
+      usbDevices = [];
     };
   };
 }
