@@ -55,8 +55,9 @@ CONTAINER_LOG_CHARS = 1000000
 # since then were already returned. Docker may log stdout and stderr slightly
 # out of order, but filters by time and only appends: the messages since a
 # fixed time always start with those already returned. The time lies this much
-# before the newest message, so that late ones are not missed.
-CONTAINER_CURSOR = re.compile(r"([0-9a-f]{12}):([0-9]{1,19}):([0-9]{1,9})")
+# before the newest message, so that late ones are not missed. The number is
+# bounded (4 digits), as it decides how much of the log Docker returns.
+CONTAINER_CURSOR = re.compile(r"([0-9a-f]{12}):([0-9]{1,19}):([0-9]{1,4})")
 CONTAINER_LOG_OVERLAP = 10 * 1000 * 1000
 # Stacks of modules/stacks: expected compose projects and their services
 STACKS = "/etc/docker-compose/stacks.json"
