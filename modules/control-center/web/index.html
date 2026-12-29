@@ -350,7 +350,35 @@
   .sessions .what { color: var(--text-2); font-size: 12.5px; overflow-wrap: anywhere; }
   .dialog-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 22px; background: var(--surface); border-top: 1px solid var(--border); border-radius: 0 0 16px 16px; }
 
+  /* --- live log of a container --- */
+  .log-link { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 7px; margin: -3px -7px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; text-align: left; }
+  .log-link:hover { background: var(--accent-soft); color: var(--accent); }
+  .log-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .log-link svg.icon { width: 13px; height: 13px; color: var(--text-3); flex: none; }
+  .log-link:hover svg.icon { color: var(--accent); }
+  dialog.logs { width: min(1200px, calc(100vw - 32px)); max-width: none; height: calc(100dvh - 48px); max-height: none; overflow: hidden; }
+  dialog.logs[open] { display: flex; flex-direction: column; }
+  .logs-head, .logs-tools { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .logs-head { flex-wrap: nowrap; }
+  .logs-head h3 { margin: 0; font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logs-head .spacer { flex: 1; }
+  .logs-head .chip { flex: none; }
+  /* 16px: iOS zooms into smaller inputs */
+  .logs-tools input { flex: 1 1 180px; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: 16px system-ui, sans-serif; }
+  .logs-tools input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .logs-body { position: relative; flex: 1; min-height: 0; background: #07090c; }
+  .logs-body pre.log { height: 100%; overscroll-behavior: contain; }
+  .logs-body pre.log .time { color: var(--text-3); margin-right: 10px; user-select: none; }
+  .logs-body pre.no-time .time { display: none; }
+  .logs-body pre.log .note { color: var(--warn); }
+  .logs-body .to-end { position: absolute; right: 20px; bottom: 16px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+  .logs-foot { padding: 7px 16px; padding-bottom: max(7px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); font-size: 12px; color: var(--text-3); }
+  .logs-foot.bad { color: var(--bad); }
+
   @media (max-width: 640px) {
+    dialog.logs { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+    .logs-head { padding-top: max(12px, env(safe-area-inset-top)); }
+    .logs-body pre.log { height: 100%; font-size: 11px; }
     main { padding: 14px; gap: 14px; }
     .topbar { padding: 10px 14px; }
     .card-head { padding: 14px; flex-wrap: wrap; }
@@ -390,6 +418,22 @@
     </div>
     <div class="dialog-foot" id="confirm-foot"></div>
   </form>
+</dialog>
+<dialog id="logs" class="logs" aria-labelledby="logs-title">
+  <div class="logs-head">
+    <h3 id="logs-title"></h3><span id="logs-state"></span><span class="spacer"></span>
+    <button class="btn ghost" type="button" id="logs-close" aria-label="Schließen"></button>
+  </div>
+  <div class="logs-tools">
+    <input type="search" id="logs-filter" placeholder="Filtern …" aria-label="Zeilen filtern" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="toggle" type="button" id="logs-time" aria-pressed="true">Zeit</button>
+    <button class="toggle" type="button" id="logs-pause" aria-pressed="false">Pause</button>
+  </div>
+  <div class="logs-body">
+    <pre class="log" id="logs-pre" tabindex="0"></pre>
+    <button class="btn to-end" type="button" id="logs-end" hidden></button>
+  </div>
+  <div class="logs-foot" id="logs-foot"></div>
 </dialog>
 <script>
 "use strict";
@@ -851,6 +895,162 @@ function renderLogHead(card) {
   }
   card.terminalHead.replaceChildren(...parts);
 }
+
+// --- live log of a container ----------------------------------------------
+
+// Lines kept in the page; older ones are dropped
+const CONTAINER_LOG_KEPT = 5000;
+const CONTAINER_STATES = {
+  running: ["läuft", "ok"], exited: ["beendet", "warn"], restarting: ["startet neu", "warn"],
+  paused: ["pausiert", "warn"], created: ["erstellt", "warn"], dead: ["tot", "bad"], removing: ["wird entfernt", "warn"],
+};
+const logsUi = Object.fromEntries(["title", "state", "close", "filter", "time", "pause", "pre", "end", "foot"]
+  .map(name => [name, document.getElementById(`logs-${name}`)]));
+logsUi.dialog = document.getElementById("logs");
+// The open log: {target, container, cursor, count, paused, follow, timer}
+let logs = null;
+
+// Name of a container that opens its log
+function logLink(card, container, ...before) {
+  if (!card.target.status?.containerLogs) return [before, container];
+  return el("button", { type: "button", class: "log-link", title: `Live-Log von ${container}`, "data-focus": `log:${container}`,
+    onclick: e => { e.stopPropagation(); openLogs(card.target, container); } }, before, container, icon("terminal"));
+}
+
+function openLogs(target, container) {
+  logs = { target: target.id, container, cursor: null, count: 0, paused: false, follow: true, timer: null };
+  logsUi.title.textContent = target.kind === "host" ? container : `${container} · ${target.name}`;
+  logsUi.state.replaceChildren();
+  logsUi.filter.value = "";
+  logsUi.pause.setAttribute("aria-pressed", "false");
+  logsUi.end.hidden = true;
+  logsUi.pre.replaceChildren(el("span", { class: "muted" }, "Lade Log …"));
+  logsFoot("");
+  logsUi.dialog.showModal();
+  // Not the filter: a phone would open its keyboard
+  logsUi.pre.focus();
+  pollLogs(logs);
+}
+
+function logsFoot(text, bad = false) {
+  logsUi.foot.textContent = text || "Verbinde …";
+  logsUi.foot.classList.toggle("bad", bad);
+}
+
+// Asks for new lines one second after the previous answer, while the dialog
+// is open, not paused and the page visible
+async function pollLogs(log) {
+  clearTimeout(log.timer);
+  if (log !== logs || log.paused || log.polling || document.hidden) return;
+  log.polling = true;
+  const query = new URLSearchParams({ target: log.target, container: log.container });
+  if (log.cursor) query.set("cursor", log.cursor);
+  const result = await api(`/api/container-log?${query}`);
+  log.polling = false;
+  if (log !== logs) return;
+  if (result.ok === false || !result.lines) {
+    if (!log.count) logsUi.pre.replaceChildren();
+    // The container may be recreated right now: keep trying
+    logsFoot(`${result.error || "Log nicht lesbar"} – neuer Versuch …`, true);
+    log.timer = setTimeout(pollLogs, 3000, log);
+    return;
+  }
+  const { status, exitCode, health } = result.state;
+  let [text, kind] = CONTAINER_STATES[status] ?? [status ?? "?", "warn"];
+  if (status === "exited" && exitCode) [text, kind] = [`beendet (Code ${exitCode})`, "bad"];
+  if (status === "running" && health === "unhealthy") [text, kind] = ["unhealthy", "bad"];
+  logsUi.state.replaceChildren(chip(text, kind));
+  appendContainerLines(log, result);
+  if (result.cursor) log.cursor = result.cursor;
+  logsStatus(log);
+  log.timer = setTimeout(pollLogs, 1000, log);
+}
+
+function logsStatus(log) {
+  const needle = logsUi.filter.value.trim();
+  const shown = needle ? `${logsUi.pre.querySelectorAll("div[data-line]:not([hidden])").length} von ${log.count}` : log.count;
+  logsFoot(`${log.paused ? "Pausiert" : "Live"} · ${shown} ${log.count === 1 ? "Zeile" : "Zeilen"}`);
+}
+
+function matchesFilter(row, needle) {
+  return !needle || row.lastChild.textContent.toLowerCase().includes(needle);
+}
+
+function appendContainerLines(log, { lines, skipped }) {
+  const pre = logsUi.pre;
+  if (!log.count) pre.replaceChildren();
+  if (!lines.length) {
+    if (!log.count) pre.append(el("span", { class: "muted" }, "Noch keine Ausgaben."));
+    return;
+  }
+  const needle = logsUi.filter.value.trim().toLowerCase();
+  const fragment = document.createDocumentFragment();
+  if (skipped) fragment.append(el("div", { class: "note" }, "… Zeilen ausgelassen (zu viele auf einmal) …"));
+  for (const line of lines) {
+    const when = new Date(line.time * 1000);
+    const row = el("div", { "data-line": true },
+      el("span", { class: "time", title: when.toLocaleString("de-DE") }, when.toLocaleTimeString("de-DE")), el("span", {}, ansi(line.message)));
+    row.hidden = !matchesFilter(row, needle);
+    fragment.append(row);
+  }
+  pre.append(fragment);
+  log.count += lines.length;
+  // Not while reading further up: the text would move away
+  if (log.follow) {
+    while (log.count > CONTAINER_LOG_KEPT) {
+      if (pre.firstChild.dataset.line !== undefined) log.count--;
+      pre.firstChild.remove();
+    }
+    pre.scrollTop = pre.scrollHeight;
+  } else if (log.count > 4 * CONTAINER_LOG_KEPT) {
+    setLogsPaused(true);
+  }
+}
+
+function setLogsPaused(paused) {
+  logs.paused = paused;
+  logsUi.pause.setAttribute("aria-pressed", String(paused));
+  logsStatus(logs);
+  if (!paused) pollLogs(logs);
+}
+
+function logsToEnd() {
+  logs.follow = true;
+  logsUi.end.hidden = true;
+  logsUi.pre.scrollTop = logsUi.pre.scrollHeight;
+}
+
+logsUi.close.append(icon("x"));
+logsUi.end.append(icon("chevron"), "Zum Ende");
+logsUi.close.addEventListener("click", () => logsUi.dialog.close());
+logsUi.dialog.addEventListener("close", () => {
+  clearTimeout(logs?.timer);
+  logs = null;
+  logsUi.pre.replaceChildren();
+});
+logsUi.end.addEventListener("click", logsToEnd);
+logsUi.pause.addEventListener("click", () => setLogsPaused(!logs.paused));
+logsUi.time.addEventListener("click", () => {
+  const show = logsUi.pre.classList.toggle("no-time") === false;
+  logsUi.time.setAttribute("aria-pressed", String(show));
+  if (logs.follow) logsToEnd();
+});
+logsUi.filter.addEventListener("input", () => {
+  const needle = logsUi.filter.value.trim().toLowerCase();
+  for (const row of logsUi.pre.querySelectorAll("div[data-line]")) row.hidden = !matchesFilter(row, needle);
+  if (logs.count) logsStatus(logs);
+  if (logs.follow) logsToEnd();
+});
+// Follows the end until the user scrolls up
+logsUi.pre.addEventListener("scroll", () => {
+  if (!logs) return;
+  const pre = logsUi.pre;
+  logs.follow = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  logsUi.end.hidden = logs.follow;
+});
+// The keyboard or a rotation changes the height: stay at the end
+new ResizeObserver(() => { if (logs?.follow) logsToEnd(); }).observe(logsUi.pre);
+document.addEventListener("visibilitychange", () => { if (logs) pollLogs(logs); });
 
 // --- run view ------------------------------------------------------------
 
@@ -1449,14 +1649,14 @@ function dockerDetails(card, open, chips, rows, tools = null) {
   return details;
 }
 
-function containerRows(containers) {
+function containerRows(containers, card) {
   const projects = new Map();
   for (const c of containers) projects.set(c.project ?? "–", [...(projects.get(c.project ?? "–") ?? []), c]);
   return [...projects].map(([project, list]) => list.map((c, i) => {
     const kind = c.status.includes("unhealthy") ? "bad" : c.state === "running" ? "ok" : "warn";
     return el("div", { class: `row container ${i === 0 ? "group-start" : ""}` },
       el("span", { class: "project", title: project }, i === 0 ? project : ""),
-      el("span", { class: "name" }, el("span", { class: `dot ${kind}` }), c.name),
+      el("span", { class: "name" }, logLink(card, c.name, el("span", { class: `dot ${kind}` }))),
       el("span", { class: `status ${kind === "ok" ? "" : kind}` }, c.status));
   }));
 }
@@ -1470,7 +1670,7 @@ function renderContainers(docker, card) {
     chip(`${running.length} laufen`, "ok"),
     unhealthy.length ? chip(`${unhealthy.length} unhealthy`, "bad") : null,
     stopped.length ? chip(`${stopped.length} gestoppt`, "warn") : null,
-  ], containerRows(docker));
+  ], containerRows(docker, card));
 }
 
 function bytes(n) {
@@ -1515,7 +1715,7 @@ function stackMeters(res, s) {
 }
 
 // CPU, memory, network and disk of each container of a stack
-function serviceTable(st) {
+function serviceTable(st, card) {
   const pair = v => v ? `${bytes(v[0])} / ${bytes(v[1])}` : "–";
   return el("div", { class: "svc-detail" }, el("table", {},
     el("tr", {}, el("th", {}, "Container"), el("th", {}, "CPU"), el("th", {}, "RAM"), el("th", {}, "Limit"),
@@ -1524,7 +1724,8 @@ function serviceTable(st) {
     st.services.map(v => {
       const [, kind] = SERVICE_STATES[v.state] ?? ["", "bad"];
       return el("tr", {},
-        el("td", {}, el("span", { class: `dot ${kind}` }), v.container),
+        // Without a status there is no container (yet)
+        el("td", {}, el("span", { class: `dot ${kind}` }), v.status ? logLink(card, v.container) : v.container),
         el("td", {}, cpu(v.cpu)), el("td", {}, bytes(v.mem)), el("td", {}, v.memLimit ? bytes(v.memLimit) : "–"),
         el("td", { class: "wide" }, pair(v.net)), el("td", { class: "wide" }, pair(v.block)));
     })));
@@ -1580,9 +1781,9 @@ function renderStacks(s, card) {
       el("div", { class: "side" },
         el("span", { class: `chip small ${kind}` }, transition ? el("span", { class: "spinner" }) : el("span", { class: "dot" }), text),
         kind !== "ok" && st.since ? el("span", { class: "since" }, `seit ${ago(st.since).replace("vor ", "")}`) : null));
-    return open ? [row, el("div", { class: "row stack-detail", id: detailId, "data-stack": st.name }, serviceTable(st))] : [row];
+    return open ? [row, el("div", { class: "row stack-detail", id: detailId, "data-stack": st.name }, serviceTable(st, card))] : [row];
   });
-  if (others.length) rows.push(el("div", { class: "row", style: "padding: 8px 14px 6px; font-size: 12px; color: var(--text-3)" }, "Weitere Container (nicht in der Konfiguration)"), containerRows(others));
+  if (others.length) rows.push(el("div", { class: "row", style: "padding: 8px 14px 6px; font-size: 12px; color: var(--text-3)" }, "Weitere Container (nicht in der Konfiguration)"), containerRows(others, card));
 
   // Totals and sorting, only with measurements (older nixos-control: none)
   let tools = null;

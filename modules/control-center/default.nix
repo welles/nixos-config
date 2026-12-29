@@ -5,7 +5,8 @@
 # reboot, failed units, ZFS, UPS, Docker stacks with their CPU and memory),
 # diff, switch and boot (modules/nixos-control's nixos-deploy) shown as they
 # run: phases, build and download progress, package and unit changes and the
-# recommendation, with the raw log below; reboot and power off of the
+# recommendation, with the raw log below; live logs of the Docker
+# containers; reboot and power off of the
 # server, start, resume, shut down, reboot and force off of the VMs.
 #
 #   - control-center.service (server.py, web/): unprivileged web server
