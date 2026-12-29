@@ -1025,9 +1025,12 @@ logsUi.close.append(icon("x"));
 logsUi.end.append(icon("chevron"), "Zum Ende");
 logsUi.close.addEventListener("click", () => logsUi.dialog.close());
 logsUi.dialog.addEventListener("close", () => {
-  clearTimeout(logs?.timer);
+  const { timer, target, container } = logs;
+  clearTimeout(timer);
   logs = null;
   logsUi.pre.replaceChildren();
+  // The button that opened the log was replaced by later renders
+  [...cards.get(target).info.querySelectorAll("[data-focus]")].find(node => node.dataset.focus === `log:${container}`)?.focus({ preventScroll: true });
 });
 logsUi.end.addEventListener("click", logsToEnd);
 logsUi.pause.addEventListener("click", () => setLogsPaused(!logs.paused));
