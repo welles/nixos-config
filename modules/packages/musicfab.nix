@@ -34,8 +34,8 @@
       # CURRENT_WORKAROUNDS.md): drop once Wine keeps cross-process rendering
       args = ["--in-process-gpu"];
       installer = {
-        url = "https://dr.dvdfab.cn/download/70_3000_773227bb/MusicFab_x64_3000.exe";
-        hash = "sha256-qhtl2zmKd8WRiAw6jArHirmxuyZqK3YzOEqSErQ34Ow=";
+        url = "https://dr.dvdfab.cn/download/70_3001_8313914d/MusicFab_x64_3001.exe";
+        hash = "sha256-aH3aXN9+HjdHBpUJWioGTYIkSe1fIRxqiba/vpIr8Iw=";
       };
     })
     launcher
