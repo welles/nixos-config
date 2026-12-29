@@ -8,6 +8,7 @@ request per connection and gets one JSON response:
   {"target": "<vm>", "cmd": "start", "action": "switch"}
   {"target": "<vm>", "cmd": "log", "action": "diff", "cursor": "..."}
   {"target": "<vm>", "cmd": "result", "action": "diff", "since": 1700000000.5}
+  {"target": "host", "cmd": "container-log", "container": "caddy", "cursor": "..."}
   {"target": "<vm>", "cmd": "vm", "action": "shutdown"}
 
 Target "host" is this server; its `nixos-control` runs directly. The VMs (the
@@ -18,6 +19,7 @@ agent; "vm" commands act on the domain itself through libvirt.
 import base64
 import json
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -28,6 +30,7 @@ VMS = json.loads(os.environ.get("CONTROL_CENTER_VMS", "[]"))
 ACTIONS = ("diff", "switch", "boot")
 POWER = ("reboot", "poweroff", "reboot-delayed", "reboot-cancel")
 VM_ACTIONS = ("start", "resume", "shutdown", "reboot", "destroy")
+CONTAINER_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
 
 
 class Error(Exception):
@@ -120,6 +123,11 @@ def handle(request):
         since = request.get("since")
         valid = isinstance(since, (int, float)) and not isinstance(since, bool)
         return nixos_control(target, ["result", action] + ([repr(float(since))] if valid else []))
+    if cmd == "container-log":
+        container, cursor = request.get("container"), request.get("cursor")
+        if not isinstance(container, str) or not CONTAINER_NAME.fullmatch(container):
+            raise Error("Ungültiger Containername")
+        return nixos_control(target, ["container-log", container] + ([cursor] if isinstance(cursor, str) and cursor else []))
     if cmd == "vm" and target != "host" and action in VM_ACTIONS:
         return vm_command(target, action)
     raise Error("Unbekannter Befehl")

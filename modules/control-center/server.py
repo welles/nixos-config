@@ -19,6 +19,9 @@ X-Control-Center, which a cross-site form cannot send.
   GET  /api/result?target=&action=&since= structured state of an action's
                                          last run (phases, progress,
                                          packages, units, recommendation)
+  GET  /api/container-log?target=&container=&cursor=
+                                         newest log lines of a Docker
+                                         container, or those after cursor
   GET  /api/jellyfin                     who plays something on Jellyfin
                                          right now (before reboot and
                                          power off)
@@ -301,6 +304,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, jellyfin_state())
         elif url.path == "/api/log" and query.get("target") in TARGETS and query.get("action") in ACTIONS[:3]:
             request = {"target": query["target"], "cmd": "log", "action": query["action"]}
+            if query.get("cursor"):
+                request["cursor"] = query["cursor"]
+            self.send(200, helper(request))
+        elif url.path == "/api/container-log" and query.get("target") in TARGETS and query.get("container"):
+            request = {"target": query["target"], "cmd": "container-log", "container": query["container"]}
             if query.get("cursor"):
                 request["cursor"] = query["cursor"]
             self.send(200, helper(request))

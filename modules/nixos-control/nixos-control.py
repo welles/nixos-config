@@ -13,14 +13,22 @@ through the QEMU guest agent in its VMs. Every command prints one JSON object.
                                        run (nixos-deploy's state file); with
                                        the start time of a run the caller
                                        already has, without its final lists
+  nixos-control container-log NAME [CURSOR]
+                                       newest log lines of a Docker container,
+                                       or those after the cursor of an
+                                       earlier call
 """
 
+import calendar
+import http.client
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import time
+from urllib.parse import quote
 
 # The guest agent starts commands with an almost empty PATH
 os.environ["PATH"] = "/run/current-system/sw/bin:/run/wrappers/bin:" + os.environ.get("PATH", "")
@@ -35,6 +43,21 @@ SCHEDULED_SHUTDOWN = "/run/systemd/shutdown/scheduled"
 LOG_LIMIT = 2000
 # nixos-deploy's state file of the action's last run
 RUN_STATE = "/run/nixos-control/run-{}.json"
+DOCKER_SOCKET = "/var/run/docker.sock"
+CONTAINER_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*")
+# Container log: messages of the first call, most messages of a later one,
+# most characters of a line and of an answer (the page is often a phone)
+CONTAINER_LOG_FIRST = 500
+CONTAINER_LOG_LIMIT = 2000
+CONTAINER_LINE_LIMIT = 4000
+CONTAINER_LOG_CHARS = 1000000
+# Container ID, a time (nanoseconds) and how many of the container's messages
+# since then were already returned. Docker may log stdout and stderr slightly
+# out of order, but filters by time and only appends: the messages since a
+# fixed time always start with those already returned. The time lies this much
+# before the newest message, so that late ones are not missed.
+CONTAINER_CURSOR = re.compile(r"([0-9a-f]{12}):([0-9]{1,19}):([0-9]{1,9})")
+CONTAINER_LOG_OVERLAP = 10 * 1000 * 1000
 # Stacks of modules/stacks: expected compose projects and their services
 STACKS = "/etc/docker-compose/stacks.json"
 # A stack whose unit runs for less than this still starts (pulls images)
@@ -241,7 +264,7 @@ def zfs_pools():
 
 
 def docker_containers():
-    if not os.path.exists("/var/run/docker.sock"):
+    if not os.path.exists(DOCKER_SOCKET):
         return None
     fmt = '{{.ID}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.service"}}\t{{.Names}}\t{{.State}}\t{{.Status}}'
     out = run(["docker", "ps", "-a", "--no-trunc", "--format", fmt])
@@ -533,6 +556,8 @@ def status():
         "failedUnits": failed_units(),
         "zfs": zfs_pools(),
         "docker": containers,
+        # This version has the command container-log
+        "containerLogs": containers is not None,
         "stacks": stacks(containers),
         "ups": ups(),
         "actions": {a: unit_state(a) for a in ACTIONS},
@@ -640,6 +665,125 @@ def result(action, since=None):
     return {"state": state, "run": data}
 
 
+class DockerConnection(http.client.HTTPConnection):
+    def __init__(self):
+        super().__init__("localhost", timeout=10)
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(DOCKER_SOCKET)
+
+
+def docker_get(path):
+    """Body of a GET to Docker's API; raises OSError with Docker's message"""
+    conn = DockerConnection()
+    try:
+        conn.request("GET", path)
+        response = conn.getresponse()
+        body = response.read()
+    except http.client.HTTPException as e:
+        raise OSError(f"Ungültige Antwort von Docker: {e}")
+    finally:
+        conn.close()
+    if response.status != 200:
+        try:
+            error = json.loads(body)["message"]
+        except (ValueError, KeyError, TypeError):
+            error = f"HTTP {response.status}"
+        raise OSError(error)
+    return body
+
+
+def log_messages(body, tty):
+    """Splits a log with timestamps into [time, text, complete]. Without a
+    TTY every message is a frame: stream (1 byte), 3 zero bytes, length (4
+    bytes), data. Parts of a very long line are messages of their own."""
+    if tty:
+        chunks = body.splitlines(keepends=True)
+    else:
+        chunks = []
+        pos = 0
+        while pos + 8 <= len(body):
+            size = int.from_bytes(body[pos + 4:pos + 8], "big")
+            chunks.append(body[pos + 8:pos + 8 + size])
+            pos += 8 + size
+    messages = []
+    for chunk in chunks:
+        # 2026-01-31T12:00:00.123456789Z message
+        stamp, _, text = chunk.decode("utf-8", "replace").partition(" ")
+        match = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z", stamp)
+        if not match:
+            # TTY: the rest of a message that contains a line break itself
+            if messages:
+                messages[-1][1] += chunk.decode("utf-8", "replace")
+            continue
+        seconds = calendar.timegm(time.strptime(match[1], "%Y-%m-%dT%H:%M:%S"))
+        messages.append([seconds * 10**9 + int((match[2] or "").ljust(9, "0")), text, text.endswith("\n")])
+    return messages
+
+
+def container_log(name, cursor=None):
+    """The container's log through Docker's API (works with every log driver
+    that can be read, and keeps the order of stdout and stderr). `skipped`:
+    lines between the cursor and the first one returned are missing."""
+    path = f"/containers/{quote(name, safe='')}"
+    match = CONTAINER_CURSOR.fullmatch(cursor or "")
+    limit = CONTAINER_LOG_LIMIT if match else CONTAINER_LOG_FIRST
+    query = f"stdout=1&stderr=1&timestamps=1&tail={limit}"
+    if match:
+        since = int(match[2])
+        query += f"&since={since // 10**9}.{since % 10**9:09d}"
+    try:
+        info = json.loads(docker_get(f"{path}/json"))
+        messages = log_messages(docker_get(f"{path}/logs?{query}"), info["Config"]["Tty"])
+    except (OSError, ValueError) as e:
+        return {"ok": False, "error": f"Log nicht lesbar: {e}"}
+
+    cid = info["Id"][:12]
+    # A full answer: older messages are cut off
+    cut = len(messages) >= limit
+    skipped = match is not None and cut
+    # A recreated container has a log of its own: nothing of it was returned
+    seen = int(match[3]) if match and match[1] == cid and not cut else 0
+    if messages:
+        since = max(m[0] for m in messages) - CONTAINER_LOG_OVERLAP
+        if cut:
+            # Only count from where the answer is complete (journald: microseconds)
+            since = max(since, messages[0][0] + 1000)
+        elif match:
+            since = max(since, int(match[2]))
+        cursor = f"{cid}:{since}:{sum(1 for m in messages if m[0] >= since)}"
+    messages = messages[seen:]
+
+    lines = []
+    complete = True
+    for stamp, text, ends in messages:
+        if complete:
+            lines.append({"time": stamp / 10**9, "message": ""})
+        lines[-1]["message"] += text
+        complete = ends
+    total = 0
+    for i in range(len(lines) - 1, -1, -1):
+        text = lines[i]["message"].rstrip("\r\n")
+        if len(text) > CONTAINER_LINE_LIMIT:
+            text = text[:CONTAINER_LINE_LIMIT] + " … (gekürzt)"
+        lines[i]["message"] = text
+        total += len(text)
+        if total > CONTAINER_LOG_CHARS:
+            lines = lines[i + 1:]
+            skipped = match is not None
+            break
+    state = info["State"]
+    return {
+        "lines": lines,
+        "cursor": cursor,
+        "skipped": skipped,
+        "state": {"status": state.get("Status"), "exitCode": state.get("ExitCode"),
+                  "health": (state.get("Health") or {}).get("Status")},
+    }
+
+
 def main(args):
     if args == ["status"]:
         return status()
@@ -653,6 +797,8 @@ def main(args):
         except ValueError:
             since = None
         return result(args[1], since)
+    if len(args) in (2, 3) and args[0] == "container-log" and CONTAINER_NAME.fullmatch(args[1]):
+        return container_log(args[1], args[2] if len(args) == 3 else None)
     print(__doc__, file=sys.stderr)
     sys.exit(2)
 
