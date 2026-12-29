@@ -700,7 +700,8 @@ def log_messages(body, tty):
     TTY every message is a frame: stream (1 byte), 3 zero bytes, length (4
     bytes), data. Parts of a very long line are messages of their own."""
     if tty:
-        chunks = body.splitlines(keepends=True)
+        # Only at \n: progress bars contain bare \r
+        chunks = re.findall(rb"[^\n]*\n|[^\n]+", body)
     else:
         chunks = []
         pos = 0
@@ -729,23 +730,26 @@ def container_log(name, cursor=None):
     lines between the cursor and the first one returned are missing."""
     path = f"/containers/{quote(name, safe='')}"
     match = CONTAINER_CURSOR.fullmatch(cursor or "")
-    limit = CONTAINER_LOG_LIMIT if match else CONTAINER_LOG_FIRST
-    query = f"stdout=1&stderr=1&timestamps=1&tail={limit}"
-    if match:
-        since = int(match[2])
-        query += f"&since={since // 10**9}.{since % 10**9:09d}"
     try:
         info = json.loads(docker_get(f"{path}/json"))
+        cid = info["Id"][:12]
+        # A recreated container has a log of its own: nothing of it was returned
+        seen = int(match[3]) if match and match[1] == cid else 0
+        # One more than returned, to know whether messages are cut off
+        limit = CONTAINER_LOG_LIMIT if match else CONTAINER_LOG_FIRST
+        tail = seen + limit + 1
+        query = f"stdout=1&stderr=1&timestamps=1&tail={tail}"
+        if match:
+            # Inclusive: starts with the messages the caller already has
+            since = int(match[2])
+            query += f"&since={since // 10**9}.{since % 10**9:09d}"
         messages = log_messages(docker_get(f"{path}/logs?{query}"), info["Config"]["Tty"])
     except (OSError, ValueError) as e:
         return {"ok": False, "error": f"Log nicht lesbar: {e}"}
 
-    cid = info["Id"][:12]
-    # A full answer: older messages are cut off
-    cut = len(messages) >= limit
+    # A full answer: older messages may be missing, more than `limit` are new
+    cut = len(messages) >= tail
     skipped = match is not None and cut
-    # A recreated container has a log of its own: nothing of it was returned
-    seen = int(match[3]) if match and match[1] == cid and not cut else 0
     if messages:
         since = max(m[0] for m in messages) - CONTAINER_LOG_OVERLAP
         if cut:
@@ -754,7 +758,7 @@ def container_log(name, cursor=None):
         elif match:
             since = max(since, int(match[2]))
         cursor = f"{cid}:{since}:{sum(1 for m in messages if m[0] >= since)}"
-    messages = messages[seen:]
+    messages = messages[-limit:] if cut else messages[seen:]
 
     lines = []
     complete = True
