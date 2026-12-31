@@ -21,11 +21,11 @@
   ...
 }: let
   pname = "claude-desktop";
-  version = "20.10192.0";
+  version = "20.10192.1";
 
   src = pkgs.fetchurl {
     url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${version}_amd64.deb";
-    hash = "sha256-MT6Kwm/yopZNivjJuFGX7ctol/0eJ7u+GqolJBq3Yq0=";
+    hash = "sha256-DJz/qqGj0PjlK5UDUe65M48RCmfr8qLf7bAXrtBaK2E=";
   };
 
   unpacked = pkgs.stdenvNoCC.mkDerivation {
