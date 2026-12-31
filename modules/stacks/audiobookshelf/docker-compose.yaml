@@ -11,7 +11,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-    image: ghcr.io/advplyr/audiobookshelf:2.39.0
+    image: ghcr.io/advplyr/audiobookshelf:3.0.1
     networks:
       audiobookshelf:
         ipv4_address: 10.10.17.10
