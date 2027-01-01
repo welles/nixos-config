@@ -23,6 +23,7 @@
 
     # Hardware & boot
     ../../modules/zfs-grub-boot.nix
+    ../../modules/grub-generation-limit.nix
     ./disk-configuration.nix
     ./hardware-configuration.nix
     ../../modules/logitech-wheel.nix
